@@ -2,6 +2,7 @@ import { auth } from '@/auth';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { BookCard } from '@/components/books/book-card';
+import { categoryPublicFields } from '@/lib/book-categories';
 
 async function getAllBooks() {
   return prisma.book.findMany({
@@ -9,6 +10,7 @@ async function getAllBooks() {
       deletedAt: null,
     },
     include: {
+      category: { select: categoryPublicFields },
       author: {
         select: {
           name: true,

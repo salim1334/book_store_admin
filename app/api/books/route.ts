@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
+import { categoryPublicFields, requireBookActor } from '@/lib/book-categories';
 
 export async function GET(request: NextRequest) {
   try {
@@ -25,6 +26,7 @@ export async function GET(request: NextRequest) {
     const books = await prisma.book.findMany({
       where,
       include: {
+        category: { select: categoryPublicFields },
         author: {
           select: {
             id: true,
@@ -55,14 +57,11 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await auth();
-
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const actor = await requireBookActor(request);
+    if (actor.error) return actor.error;
 
     const body = await request.json();
-    const { title, description, type, swipeDirection, isBundled } = body;
+    const { title, description, type, swipeDirection, isBundled, categoryId } = body;
 
     if (!title || !type) {
       return NextResponse.json(
@@ -71,8 +70,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!['TEXT', 'IMAGE'].includes(type)) {
+    if (!['TEXT', 'IMAGE', 'PDF'].includes(type)) {
       return NextResponse.json({ error: 'Invalid book type' }, { status: 400 });
+    }
+    if (categoryId != null && (typeof categoryId !== 'string' ||
+      !await prisma.category.findUnique({ where: { id: categoryId }, select: { id: true } }))) {
+      return NextResponse.json({ error: 'Invalid category.' }, { status: 400 });
     }
 
     const validSwipeDirection = ['RTL', 'LTR'].includes(swipeDirection)
@@ -86,10 +89,12 @@ export async function POST(request: NextRequest) {
         type,
         swipeDirection: validSwipeDirection,
         isBundled: isBundled || false,
-        authorId: session.user.id,
+        authorId: actor.actorId,
+        categoryId: categoryId ?? null,
         status: 'DRAFT',
       },
       include: {
+        category: { select: categoryPublicFields },
         author: {
           select: {
             id: true,

@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="am">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Product Inventory Checklist — የምርቶች መቆጣጠሪያ</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans Ethiopic for crisp Amharic rendering -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', '"Noto Sans Ethiopic"', 'sans-serif'],
+            },
+          },
+        },
+      };
+    </script>
+    <style>
+      body {
+        font-family: 'Inter', 'Noto Sans Ethiopic', sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+      /* Smooth custom scrollbar */
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #f1f5f9;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 9999px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #94a3b8;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-slate-50 text-slate-800 min-h-screen flex flex-col selection:bg-emerald-100 selection:text-emerald-900"
+  >
+    <!-- Sticky Header with Search, Filters & Progress -->
+    <header
+      class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm"
+    >
+      <div class="max-w-5xl mx-auto px-4 py-3 sm:py-4 space-y-3">
+        <!-- Top Row: Title & Progress Stats -->
+        <div
+          class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+        >
+          <div>
+            <h1
+              class="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2"
+            >
+              <span
+                class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-600 text-white shadow-sm"
+              >
+                <svg
+                  class="w-5 h-5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                  />
+                </svg>
+              </span>
+              <span
+                >የምርቶች መቆጣጠሪያ
+                <span class="text-slate-400 font-normal text-sm sm:text-base"
+                  >| Product Checklist</span
+                ></span
+              >
+            </h1>
+          </div>
+
+          <!-- Counter & Action Buttons -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div
+              id="progressBadge"
+              class="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-semibold tabular-nums"
+            >
+              0 / 154 Checked
+            </div>
+            <button
+              id="exportBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-white text-xs sm:text-sm font-medium transition shadow-sm cursor-pointer"
+            >
+              <svg
+                class="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"
+                />
+              </svg>
+              <span>Export</span>
+            </button>
+            <button
+              id="resetBtn"
+              type="button"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 hover:border-rose-200 text-xs sm:text-sm font-medium transition cursor-pointer"
+              title="Reset all checkmarks"
+            >
+              <svg
+                class="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"
+                />
+              </svg>
+              <span class="hidden sm:inline">Reset</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Visual Progress Bar -->
+        <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+          <div
+            id="progressBar"
+            class="bg-emerald-500 h-2 rounded-full transition-all duration-300 ease-out"
+            style="width: 0%"
+          ></div>
+        </div>
+
+        <!-- Search Input & Category Filter -->
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <!-- Search Box -->
+          <div class="relative flex-1">
+            <div
+              class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400"
+            >
+              <svg
+                class="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"
+                />
+              </svg>
+            </div>
+            <input
+              type="text"
+              id="searchInput"
+              placeholder="ፈልግ: በስም፣ በመለያ ቁጥር (ID) ወይም በዋጋ... (Search product, ID, price)"
+              class="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm sm:text-base text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 focus:bg-white transition"
+              autocomplete="off"
+            />
+            <button
+              id="clearSearchBtn"
+              type="button"
+              class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer"
+              aria-label="Clear search"
+            >
+              <span
+                class="w-6 h-6 rounded-full bg-slate-200/80 hover:bg-slate-300 flex items-center justify-center text-xs font-bold text-slate-700"
+                >✕</span
+              >
+            </button>
+          </div>
+
+          <!-- Category Dropdown -->
+          <div class="sm:w-48">
+            <select
+              id="categoryFilter"
+              class="w-full h-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 focus:bg-white transition cursor-pointer"
+            >
+              <option value="ALL">ሁሉም ምድቦች (All Units)</option>
+              <option value="ቁርስ">ቁርስ (Breakfast)</option>
+              <option value="ምሳ">ምሳ (Main Dish)</option>
+              <option value="ፒዛ">ፒዛ (Fast Food/Pizza)</option>
+              <option value="ትኩስ">ትኩስ (Hot Drinks)</option>
+              <option value="ሌሎች">ሌሎች (Juices/Others)</option>
+              <option value="እክስ">እክስ (Extras)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Filter Tabs -->
+        <div class="flex items-center justify-between gap-2 pt-0.5">
+          <div class="inline-flex p-1 bg-slate-100 rounded-xl w-full sm:w-auto">
+            <button
+              type="button"
+              data-filter="all"
+              class="filter-tab flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-slate-900 shadow-sm cursor-pointer"
+            >
+              ሁሉም <span class="text-slate-400 font-normal">(All)</span>
+            </button>
+            <button
+              type="button"
+              data-filter="checked"
+              class="filter-tab flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              ያሉ <span class="text-slate-400 font-normal">(Checked)</span>
+            </button>
+            <button
+              type="button"
+              data-filter="unchecked"
+              class="filter-tab flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              የሌሉ <span class="text-slate-400 font-normal">(Unchecked)</span>
+            </button>
+          </div>
+
+          <div
+            id="showingCount"
+            class="hidden sm:block text-xs font-medium text-slate-500"
+          >
+            Showing 154 items
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Product List Container -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5">
+      <div
+        class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
+      >
+        <!-- Table Header (Desktop) -->
+        <div
+          class="hidden sm:grid sm:grid-cols-12 gap-4 px-5 py-3 bg-slate-50 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500"
+        >
+          <div class="col-span-1 text-center">Check</div>
+          <div class="col-span-2">ID (መለያ)</div>
+          <div class="col-span-5">Product Name (ስም)</div>
+          <div class="col-span-2">Unit (ዓቕ)</div>
+          <div class="col-span-2 text-right">Price (ዋጋ)</div>
+        </div>
+
+        <!-- List Rows Container -->
+        <div id="productList" class="divide-y divide-slate-100">
+          <!-- Rows injected dynamically via JS -->
+        </div>
+
+        <!-- Empty State when search/filter returns 0 results -->
+        <div id="emptyState" class="hidden py-16 px-4 text-center">
+          <div
+            class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-slate-100 text-slate-400 mb-3"
+          >
+            <svg
+              class="w-6 h-6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"
+              />
+            </svg>
+          </div>
+          <h3 class="text-base font-semibold text-slate-800">
+            ምንም ምርት አልተገኘም (No products found)
+          </h3>
+          <p class="text-sm text-slate-500 mt-1">
+            የፍለጋ ቃልዎን ወይም ምድቡን ቀይረው እንደገና ይሞክሩ።
+          </p>
+          <button
+            id="emptyResetFiltersBtn"
+            type="button"
+            class="mt-4 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium transition cursor-pointer"
+          >
+            Clear Filters
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Custom Modal for Export & Reset Confirmation (No native alert/confirm) -->
+    <div
+      id="modalBackdrop"
+      class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+    >
+      <div
+        class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 transform transition-all"
+      >
+        <div class="flex items-center justify-between mb-4">
+          <h2 id="modalTitle" class="text-lg font-bold text-slate-900">
+            Export Checklist
+          </h2>
+          <button
+            id="closeModalBtn"
+            type="button"
+            class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div id="modalBody" class="space-y-4">
+          <!-- Dynamic content -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div
+      id="toast"
+      class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none"
+    >
+      <div
+        class="bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2"
+      >
+        <span class="text-emerald-400">✓</span>
+        <span id="toastMessage">Copied to clipboard!</span>
+      </div>
+    </div>
+
+    <script>
+      /**
+       * Complete dataset of all 154 provided products.
+       * Each item has: id, name (Amharic), unit (Category), and price.
+       */
+      const PRODUCTS = [
+        { id: 238, name: 'ሀፍሀፍኖርማል', unit: 'ቁርስ', price: '300.00' },
+        { id: 237, name: 'ሰላጣ', unit: 'ምሳ', price: '70.00' },
+        { id: 236, name: 'ማንጎጁስ', unit: 'ሌሎች', price: '250.00' },
+        { id: 234, name: 'ማርጋሪታፒዛሚዲየም', unit: 'ፒዛ', price: '480.00' },
+        { id: 233, name: 'ሚዲየምእስፔሻልፒዛ', unit: 'ፒዛ', price: '770.00' },
+        { id: 232, name: 'ላርጅእስፔሻልፒዛ', unit: 'ፒዛ', price: '900.00' },
+        { id: 231, name: 'ኑጋልዩፒዛ', unit: 'ፒዛ', price: '1050.00' },
+        { id: 230, name: 'ሳላድኖርማል', unit: 'ፒዛ', price: '500.00' },
+        { id: 229, name: 'ደብልእስፔሻልበርገር', unit: 'ፒዛ', price: '750.00' },
+        { id: 228, name: 'ኑርኖርማልየዖምኮምቦ', unit: 'ምሳ', price: '750.00' },
+        { id: 227, name: 'ኑርስፔሻልኮምቦ', unit: 'ምሳ', price: '1200.00' },
+        { id: 226, name: 'ሳላድኖርማል', unit: 'ምሳ', price: '500.00' },
+        { id: 225, name: 'አሩዝበቺክን', unit: 'ምሳ', price: '550.00' },
+        { id: 224, name: 'ቦዘናሽሮ', unit: 'ምሳ', price: '450.00' },
+        { id: 223, name: 'እስፔሻልተጋቢኖ', unit: 'ምሳ', price: '350.00' },
+        { id: 222, name: 'እስፔሻልሽሮ', unit: 'ምሳ', price: '400.00' },
+        { id: 221, name: 'ኖርማልሽሮ', unit: 'ምሳ', price: '270.00' },
+        { id: 220, name: 'ፓስታበቱና', unit: 'ምሳ', price: '390.00' },
+        { id: 219, name: 'ፓስታበአትክልት', unit: 'ምሳ', price: '250.00' },
+        { id: 218, name: 'እስፔሻልፍርፍር', unit: 'ምሳ', price: '330.00' },
+        { id: 217, name: 'ፍርፍርበቂቤ', unit: 'ምሳ', price: '270.00' },
+        { id: 216, name: 'ኖርማልፍርፍር', unit: 'ምሳ', price: '220.00' },
+        { id: 215, name: 'ኑርስፔሻልሳላድ', unit: 'ቁርስ', price: '900.00' },
+        { id: 213, name: 'ኑርስፔሻልቁርስ', unit: 'ቁርስ', price: '700.00' },
+        { id: 212, name: 'ሀፍሀፍእስፔሻል', unit: 'ቁርስ', price: '350.00' },
+        { id: 211, name: 'ሀፍሀፍኖርማል', unit: 'ትኩስ', price: '300.00' },
+        { id: 210, name: 'እስፔሻልጨጨብሳ', unit: 'ቁርስ', price: '320.00' },
+        { id: 209, name: 'ኖርማልጨጨብሳ', unit: 'ቁርስ', price: '250.00' },
+        { id: 208, name: 'አቁላልፍርፍርበአቮካዶ', unit: 'ቁርስ', price: '300.00' },
+        { id: 207, name: 'እስፔሻልቁርስ', unit: 'ቁርስ', price: '700.00' },
+        { id: 206, name: 'ጥብስፍርፍር', unit: 'ምሳ', price: '500.00' },
+        { id: 205, name: 'ሽሮፈሰስ', unit: 'ምሳ', price: '250.00' },
+        { id: 204, name: 'ተጋቢኖ', unit: 'ምሳ', price: '300.00' },
+        { id: 203, name: 'ዳቦ', unit: 'እክስ', price: '20.00' },
+        { id: 202, name: 'የፒዛቦክስ', unit: 'እክስ', price: '60.00' },
+        { id: 198, name: 'ሁለትሊትርውሀ', unit: 'ሌሎች', price: '80.00' },
+        { id: 197, name: 'እስፕሪሶ', unit: 'ትኩስ', price: '150.00' },
+        { id: 195, name: 'እስፔሻልቀሽር', unit: 'ትኩስ', price: '110.00' },
+        { id: 194, name: 'ሞሪንጋሻይ', unit: 'ትኩስ', price: '60.00' },
+        { id: 193, name: 'ጭማሪ ካቻፕ', unit: 'እክስ', price: '35.00' },
+        { id: 191, name: 'ኖርማልፍልበቱና', unit: 'ቁርስ', price: '290.00' },
+        { id: 189, name: 'የማኪያቶካፕ', unit: 'እክስ', price: '15.00' },
+        { id: 186, name: 'ሻይበሎሚ', unit: 'ትኩስ', price: '60.00' },
+        { id: 185, name: 'ፎይል', unit: 'እክስ', price: '30.00' },
+        { id: 183, name: 'እሩዝበስጎ', unit: 'ምሳ', price: '250.00' },
+        { id: 182, name: 'ፓስታበሰጎ', unit: 'ምሳ', price: '250.00' },
+        { id: 180, name: 'ቺዝ', unit: 'እክስ', price: '100.00' },
+        { id: 179, name: 'ማር', unit: 'እክስ', price: '60.00' },
+        { id: 178, name: 'ቱና', unit: 'እክስ', price: '80.00' },
+        { id: 176, name: 'እጅራ', unit: 'እክስ', price: '20.00' },
+        { id: 175, name: 'ኦሊቭ', unit: 'እክስ', price: '80.00' },
+        { id: 174, name: 'ማዮኒዝ', unit: 'እክስ', price: '80.00' },
+        { id: 170, name: 'እስፔሻልፓስታ', unit: 'ምሳ', price: '350.00' },
+        { id: 169, name: 'እስፔሻልጁስ', unit: 'ሌሎች', price: '250.00' },
+        { id: 168, name: 'ፓስታበስጋ', unit: 'ምሳ', price: '440.00' },
+        { id: 167, name: 'ፓስታበአቁላል', unit: 'ምሳ', price: '350.00' },
+        { id: 166, name: 'አሩዝበስጋ', unit: 'ምሳ', price: '350.00' },
+        { id: 165, name: 'ጭቅናጥብስ', unit: 'ምሳ', price: '600.00' },
+        { id: 164, name: 'አሳጉላሽ', unit: 'ምሳ', price: '550.00' },
+        { id: 163, name: 'አሳላብላብ', unit: 'ምሳ', price: '480.00' },
+        { id: 162, name: 'አሳኮተሌት', unit: 'ምሳ', price: '490.00' },
+        { id: 161, name: 'ሻይበሎሚ', unit: 'ትኩስ', price: '60.00' },
+        { id: 160, name: 'ለውዝ', unit: 'ትኩስ', price: '80.00' },
+        { id: 159, name: 'ሴናሚንቶስት', unit: 'ቁርስ', price: '360.00' },
+        { id: 158, name: 'ፓንኬክ', unit: 'ቁርስ', price: '330.00' },
+        { id: 157, name: 'እስታፍድችክን', unit: 'ምሳ', price: '530.00' },
+        { id: 154, name: 'ቪጅቴብልክሮኬት', unit: 'ምሳ', price: '250.00' },
+        { id: 152, name: 'ጭማሪአቦካዶ', unit: 'እክስ', price: '30.00' },
+        { id: 151, name: 'ደብልማኪያቶ', unit: 'ትኩስ', price: '150.00' },
+        { id: 150, name: 'እስፔሻልሻይ', unit: 'ትኩስ', price: '150.00' },
+        { id: 149, name: 'ሻይ', unit: 'ትኩስ', price: '50.00' },
+        { id: 147, name: 'እሩዝበእቁላል', unit: 'ምሳ', price: '300.00' },
+        { id: 144, name: 'የዖምማኪያቶ', unit: 'ትኩስ', price: '100.00' },
+        { id: 142, name: 'እሩዝበቺክን', unit: 'ምሳ', price: '350.00' },
+        { id: 141, name: 'አይስላቴ', unit: 'ትኩስ', price: '200.00' },
+        { id: 140, name: 'ካፑቺኖ', unit: 'ትኩስ', price: '130.00' },
+        { id: 139, name: 'ጭማሪ ሎሚ', unit: 'እክስ', price: '10.00' },
+        { id: 135, name: 'የጁስ ካፕ', unit: 'ሌሎች', price: '20.00' },
+        { id: 134, name: 'ፎይል ቦክስ', unit: 'ሌሎች', price: '30.00' },
+        { id: 131, name: 'ጭማሪ ካቻፕ', unit: 'እክስ', price: '30.00' },
+        { id: 126, name: 'ጭማሪ አንቁላል', unit: 'እክስ', price: '30.00' },
+        { id: 124, name: 'አምቦ ውሀ', unit: 'ሌሎች', price: '60.00' },
+        { id: 123, name: 'ለስላሳ', unit: 'ሌሎች', price: '70.00' },
+        { id: 122, name: '1 ሊትር ውሀ', unit: 'ሌሎች', price: '60.00' },
+        { id: 121, name: '1/2 ውሀ', unit: 'ሌሎች', price: '40.00' },
+        { id: 120, name: 'እስፔሻል ወተት', unit: 'ትኩስ', price: '150.00' },
+        { id: 119, name: 'ሆት ቸኮሌት', unit: 'ትኩስ', price: '130.00' },
+        { id: 117, name: 'ወተት በለውዝ', unit: 'ትኩስ', price: '130.00' },
+        { id: 116, name: 'ወተት በቅሸር', unit: 'ትኩስ', price: '110.00' },
+        { id: 115, name: 'ወተት', unit: 'ትኩስ', price: '100.00' },
+        { id: 114, name: 'ወተት በነጭ ሽንኩርት በማር', unit: 'ትኩስ', price: '130.00' },
+        { id: 113, name: 'ወተት በነጭ ሽንኩርት', unit: 'ትኩስ', price: '110.00' },
+        { id: 112, name: 'ፍሌቨር ሻይ', unit: 'ትኩስ', price: '70.00' },
+        { id: 110, name: 'ጦስኝ በማር', unit: 'ትኩስ', price: '70.00' },
+        { id: 109, name: 'ጦስኝ ሻይ', unit: 'ትኩስ', price: '50.00' },
+        { id: 108, name: 'ግሪን ሻይ', unit: 'ትኩስ', price: '60.00' },
+        { id: 105, name: 'ቅሽር በማር', unit: 'ትኩስ', price: '80.00' },
+        { id: 104, name: 'ቅሽር በሎሚ', unit: 'ትኩስ', price: '80.00' },
+        { id: 102, name: 'ቅሽር', unit: 'ትኩስ', price: '60.00' },
+        { id: 101, name: 'ሞሪንጋ', unit: 'ትኩስ', price: '60.00' },
+        { id: 100, name: 'ደብል ሻይ', unit: 'ትኩስ', price: '60.00' },
+        { id: 99, name: 'ሻይ በማር', unit: 'ትኩስ', price: '70.00' },
+        { id: 97, name: 'ስፕሪስ', unit: 'ትኩስ', price: '95.00' },
+        { id: 96, name: 'ቡና', unit: 'ትኩስ', price: '95.00' },
+        { id: 93, name: 'ማኪያቶ', unit: 'ትኩስ', price: '95.00' },
+        { id: 91, name: 'አስትሮበሪ ጁስ', unit: 'ሌሎች', price: '220.00' },
+        { id: 90, name: 'ማንጎ በወተት', unit: 'ሌሎች', price: '250.00' },
+        { id: 89, name: 'አስትሮበሪ በወተት', unit: 'ሌሎች', price: '280.00' },
+        { id: 88, name: 'አቮካዶ በወተት', unit: 'ሌሎች', price: '250.00' },
+        { id: 87, name: 'ሎሚ ጁስ', unit: 'ሌሎች', price: '150.00' },
+        { id: 86, name: 'ስፕሪስ ጁስ', unit: 'ሌሎች', price: '225.00' },
+        { id: 85, name: 'ስሙዝ በወተትና ቸኮሌት', unit: 'ሌሎች', price: '270.00' },
+        { id: 84, name: 'አናናስ ጁስ', unit: 'ሌሎች', price: '225.00' },
+        { id: 83, name: 'ፓፓያ ጁስ', unit: 'ሌሎች', price: '200.00' },
+        { id: 82, name: 'አቮካዶ ጁስ', unit: 'ሌሎች', price: '210.00' },
+        { id: 80, name: 'ኤግ ራፕ', unit: 'ፒዛ', price: '380.00' },
+        { id: 79, name: 'ቬጅቴብል ራፕ', unit: 'ፒዛ', price: '400.00' },
+        { id: 78, name: 'ፈላፈል ራፕ', unit: 'ፒዛ', price: '450.00' },
+        { id: 77, name: 'ቺክን ራፕ', unit: 'ፒዛ', price: '550.00' },
+        { id: 76, name: 'እስፔሻል ቺፕስ', unit: 'ፒዛ', price: '270.00' },
+        { id: 75, name: 'ቺፕስ', unit: 'ፒዛ', price: '220.00' },
+        { id: 74, name: 'አትክልት ሳንድዊች', unit: 'ፒዛ', price: '270.00' },
+        { id: 73, name: 'ቱና ሳንድዊች', unit: 'ፒዛ', price: '485.00' },
+        { id: 72, name: 'ቺክን ሳንድዊች', unit: 'ፒዛ', price: '485.00' },
+        { id: 71, name: 'ክለብ ሳንድዊች', unit: 'ፒዛ', price: '480.00' },
+        { id: 70, name: 'አንቁላል ሳንድዊች', unit: 'ፒዛ', price: '350.00' },
+        { id: 69, name: 'ቺክን በርገር', unit: 'ፒዛ', price: '550.00' },
+        { id: 68, name: 'ቺዝ በርገር', unit: 'ፒዛ', price: '500.00' },
+        { id: 67, name: 'ደብል በርገር', unit: 'ፒዛ', price: '680.00' },
+        { id: 66, name: 'ቢፍ በርገር', unit: 'ፒዛ', price: '450.00' },
+        { id: 65, name: 'ስፔሻል በርገር', unit: 'ፒዛ', price: '590.00' },
+        { id: 64, name: 'እስፔሻል ሰላጣ', unit: 'ምሳ', price: '400.00' },
+        { id: 59, name: 'ሩዝ በአትክልት', unit: 'ምሳ', price: '250.00' },
+        { id: 56, name: 'ሩዝ በቱና', unit: 'ምሳ', price: '300.00' },
+        { id: 46, name: 'ቋ/ፍርፍር', unit: 'ምሳ', price: '455.00' },
+        { id: 44, name: 'አትክልት ፒዛ ሚዲየም', unit: 'ፒዛ', price: '450.00' },
+        { id: 43, name: 'አትክልት ፒዛ ላርጅ', unit: 'ፒዛ', price: '500.00' },
+        { id: 42, name: 'አትክልት ፒዛ ሚዲየም በቱና', unit: 'ፒዛ', price: '500.00' },
+        { id: 41, name: 'አትክልት ፒዛ ላርጅ በቱና', unit: 'ፒዛ', price: '585.00' },
+        { id: 40, name: 'ቱና ፒዛ ሚዲየም', unit: 'ፒዛ', price: '665.00' },
+        { id: 39, name: 'ቱና ፒዛ ላርጅ', unit: 'ፒዛ', price: '785.00' },
+        { id: 37, name: 'ማርጋሪታ ፒዛ ላርጅ', unit: 'ፒዛ', price: '550.00' },
+        { id: 36, name: 'ቺክን ፒዛ ሚዲየም', unit: 'ፒዛ', price: '650.00' },
+        { id: 35, name: 'ቺክን ፒዛ ላርጅ', unit: 'ፒዛ', price: '750.00' },
+        { id: 30, name: 'ስፔሻል ጨጨብሳ', unit: 'ቁርስ', price: '300.00' },
+        { id: 29, name: 'ኖርማል ጨጨብሳ', unit: 'ቁርስ', price: '220.00' },
+        { id: 28, name: 'ስፔሻል አንቁላል', unit: 'ቁርስ', price: '280.00' },
+        { id: 27, name: 'አንቁላል ስልስ', unit: 'ቁርስ', price: '260.00' },
+        { id: 26, name: 'አንቁላል ፍርፍር', unit: 'ቁርስ', price: '250.00' },
+        { id: 23, name: 'ስፔሻል ፍል በቱና', unit: 'ቁርስ', price: '350.00' },
+        { id: 22, name: 'ስፔሻል ፍል', unit: 'ቁርስ', price: '300.00' },
+        { id: 21, name: 'ኖርማል ፍል', unit: 'ቁርስ', price: '200.00' },
+        { id: 20, name: 'ኖርማል ፈጢራ', unit: 'ቁርስ', price: '200.00' },
+        { id: 19, name: 'ስፔሻል ፈጢራ', unit: 'ቁርስ', price: '300.00' },
+      ];
+
+      // Storage key for localStorage persistence
+      const STORAGE_KEY = 'ethiopian_menu_checked_ids_v1';
+
+      // Application State
+      let checkedIds = new Set();
+      let searchQuery = '';
+      let statusFilter = 'all'; // 'all' | 'checked' | 'unchecked'
+      let categoryFilter = 'ALL';
+
+      // DOM Elements
+      const productListEl = document.getElementById('productList');
+      const emptyStateEl = document.getElementById('emptyState');
+      const searchInputEl = document.getElementById('searchInput');
+      const clearSearchBtnEl = document.getElementById('clearSearchBtn');
+      const categoryFilterEl = document.getElementById('categoryFilter');
+      const filterTabEls = document.querySelectorAll('.filter-tab');
+      const progressBadgeEl = document.getElementById('progressBadge');
+      const progressBarEl = document.getElementById('progressBar');
+      const showingCountEl = document.getElementById('showingCount');
+      const exportBtnEl = document.getElementById('exportBtn');
+      const resetBtnEl = document.getElementById('resetBtn');
+      const emptyResetFiltersBtnEl = document.getElementById(
+        'emptyResetFiltersBtn'
+      );
+      const modalBackdropEl = document.getElementById('modalBackdrop');
+      const modalTitleEl = document.getElementById('modalTitle');
+      const modalBodyEl = document.getElementById('modalBody');
+      const closeModalBtnEl = document.getElementById('closeModalBtn');
+      const toastEl = document.getElementById('toast');
+      const toastMessageEl = document.getElementById('toastMessage');
+
+      // Category badge color mapping for quick visual scanning
+      const CATEGORY_COLORS = {
+        ቁርስ: 'bg-amber-100 text-amber-800 border-amber-200',
+        ምሳ: 'bg-orange-100 text-orange-800 border-orange-200',
+        ፒዛ: 'bg-purple-100 text-purple-800 border-purple-200',
+        ትኩስ: 'bg-rose-100 text-rose-800 border-rose-200',
+        ሌሎች: 'bg-sky-100 text-sky-800 border-sky-200',
+        እክስ: 'bg-slate-100 text-slate-700 border-slate-200',
+      };
+
+      /**
+       * Load checked IDs from localStorage safely
+       */
+      function loadState() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) {
+              checkedIds = new Set(parsed);
+            }
+          }
+        } catch (e) {
+          console.warn('Could not read from localStorage:', e);
+        }
+      }
+
+      /**
+       * Save checked IDs to localStorage safely
+       */
+      function saveState() {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify(Array.from(checkedIds))
+          );
+        } catch (e) {
+          console.warn('Could not save to localStorage:', e);
+        }
+      }
+
+      /**
+       * Update progress counter and progress bar
+       */
+      function updateProgress() {
+        const total = PRODUCTS.length;
+        const checkedCount = checkedIds.size;
+        const percentage =
+          total > 0 ? Math.round((checkedCount / total) * 100) : 0;
+
+        progressBadgeEl.textContent = `${checkedCount} / ${total} Checked (${percentage}%)`;
+        progressBarEl.style.width = `${percentage}%`;
+      }
+
+      /**
+       * Toggle a product's checked status by ID
+       */
+      function toggleProduct(id) {
+        if (checkedIds.has(id)) {
+          checkedIds.delete(id);
+        } else {
+          checkedIds.add(id);
+        }
+        saveState();
+        updateProgress();
+
+        // If user is currently viewing only "Checked" or "Unchecked", re-render list cleanly;
+        // otherwise update the specific row in place for zero-lag responsiveness.
+        if (statusFilter !== 'all') {
+          renderList();
+        } else {
+          const row = document.getElementById(`row-${id}`);
+          if (row) {
+            const isChecked = checkedIds.has(id);
+            updateRowAppearance(row, isChecked);
+          }
+        }
+      }
+
+      /**
+       * Update visual appearance of a single row when toggled
+       */
+      function updateRowAppearance(row, isChecked) {
+        const checkboxBox = row.querySelector('.custom-checkbox');
+        const nameEl = row.querySelector('.product-name');
+        const idEl = row.querySelector('.product-id');
+
+        if (isChecked) {
+          row.classList.remove('bg-white', 'hover:bg-slate-50');
+          row.classList.add('bg-emerald-50/70', 'hover:bg-emerald-50');
+          checkboxBox.classList.remove('border-slate-300', 'bg-white');
+          checkboxBox.classList.add(
+            'border-emerald-600',
+            'bg-emerald-600',
+            'text-white'
+          );
+          checkboxBox.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>`;
+          nameEl.classList.add('text-emerald-950');
+          idEl.classList.add('text-emerald-700');
+        } else {
+          row.classList.remove('bg-emerald-50/70', 'hover:bg-emerald-50');
+          row.classList.add('bg-white', 'hover:bg-slate-50');
+          checkboxBox.classList.remove(
+            'border-emerald-600',
+            'bg-emerald-600',
+            'text-white'
+          );
+          checkboxBox.classList.add('border-slate-300', 'bg-white');
+          checkboxBox.innerHTML = '';
+          nameEl.classList.remove('text-emerald-950');
+          idEl.classList.remove('text-emerald-700');
+        }
+      }
+
+      /**
+       * Filter products based on search query, status filter, and category filter
+       */
+      function getFilteredProducts() {
+        const q = searchQuery.trim().toLowerCase();
+
+        return PRODUCTS.filter((item) => {
+          const isChecked = checkedIds.has(item.id);
+
+          // Status filter
+          if (statusFilter === 'checked' && !isChecked) return false;
+          if (statusFilter === 'unchecked' && isChecked) return false;
+
+          // Category filter
+          if (categoryFilter !== 'ALL' && item.unit !== categoryFilter)
+            return false;
+
+          // Search query filter (matches ID, Amharic Name, Unit, or Price)
+          if (q !== '') {
+            const idMatch = String(item.id).includes(q);
+            const nameMatch = item.name.toLowerCase().includes(q);
+            const unitMatch = item.unit.toLowerCase().includes(q);
+            const priceMatch = item.price.toLowerCase().includes(q);
+            return idMatch || nameMatch || unitMatch || priceMatch;
+          }
+
+          return true;
+        });
+      }
+
+      /**
+       * Render the filtered list of products
+       */
+      function renderList() {
+        const filtered = getFilteredProducts();
+        showingCountEl.textContent = `Showing ${filtered.length} of ${PRODUCTS.length} items`;
+
+        if (filtered.length === 0) {
+          productListEl.innerHTML = '';
+          emptyStateEl.classList.remove('hidden');
+          return;
+        }
+
+        emptyStateEl.classList.add('hidden');
+
+        const fragment = document.createDocumentFragment();
+
+        filtered.forEach((item) => {
+          const isChecked = checkedIds.has(item.id);
+          const badgeStyle =
+            CATEGORY_COLORS[item.unit] ||
+            'bg-slate-100 text-slate-700 border-slate-200';
+
+          const row = document.createElement('div');
+          row.id = `row-${item.id}`;
+          row.setAttribute('role', 'checkbox');
+          row.setAttribute('aria-checked', String(isChecked));
+          row.tabIndex = 0;
+          row.className = `group flex items-center justify-between sm:grid sm:grid-cols-12 gap-3 sm:gap-4 px-4 sm:px-5 py-3.5 transition-colors cursor-pointer select-none ${
+            isChecked
+              ? 'bg-emerald-50/70 hover:bg-emerald-50'
+              : 'bg-white hover:bg-slate-50'
+          }`;
+
+          row.innerHTML = `
+                    <!-- Left / Col 1: Checkmark & Mobile Info -->
+                    <div class="flex items-center gap-3.5 sm:contents">
+                        <div class="sm:col-span-1 flex items-center justify-center shrink-0">
+                            <div class="custom-checkbox w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${
+                              isChecked
+                                ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                                : 'border-slate-300 bg-white group-hover:border-emerald-400'
+                            }">
+                                ${
+                                  isChecked
+                                    ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>'
+                                    : ''
+                                }
+                            </div>
+                        </div>
+
+                        <!-- ID -->
+                        <div class="hidden sm:block sm:col-span-2">
+                            <span class="product-id inline-block font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 ${
+                              isChecked
+                                ? 'text-emerald-700 bg-emerald-100/80'
+                                : ''
+                            }">
+                                #${item.id}
+                            </span>
+                        </div>
+
+                        <!-- Name + Mobile Meta -->
+                        <div class="sm:col-span-5 min-w-0">
+                            <div class="product-name text-base sm:text-[15px] font-semibold text-slate-900 leading-snug break-words ${
+                              isChecked ? 'text-emerald-950' : ''
+                            }">
+                                ${item.name}
+                            </div>
+                            <!-- Mobile-only ID & Category -->
+                            <div class="flex items-center gap-2 mt-1 sm:hidden">
+                                <span class="font-mono text-xs font-semibold text-slate-500">#${
+                                  item.id
+                                }</span>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${badgeStyle}">
+                                    ${item.unit}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Desktop Category -->
+                    <div class="hidden sm:flex sm:col-span-2 items-center">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-medium border ${badgeStyle}">
+                            ${item.unit}
+                        </span>
+                    </div>
+
+                    <!-- Price -->
+                    <div class="sm:col-span-2 text-right shrink-0">
+                        <span class="font-mono text-sm sm:text-base font-bold text-slate-800 tabular-nums">
+                            ${item.price}
+                        </span>
+                        <span class="text-[11px] text-slate-400 block sm:inline sm:ml-0.5">ETB</span>
+                    </div>
+                `;
+
+          // Click handler
+          row.addEventListener('click', () => {
+            toggleProduct(item.id);
+            row.setAttribute('aria-checked', String(checkedIds.has(item.id)));
+          });
+
+          // Keyboard accessibility (Space or Enter)
+          row.addEventListener('keydown', (e) => {
+            if (e.key === ' ' || e.key === 'Enter') {
+              e.preventDefault();
+              toggleProduct(item.id);
+              row.setAttribute('aria-checked', String(checkedIds.has(item.id)));
+            }
+          });
+
+          fragment.appendChild(row);
+        });
+
+        productListEl.innerHTML = '';
+        productListEl.appendChild(fragment);
+      }
+
+      /**
+       * Show a temporary toast notification
+       */
+      let toastTimeout;
+      function showToast(message) {
+        toastMessageEl.textContent = message;
+        toastEl.classList.remove('translate-y-20', 'opacity-0');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          toastEl.classList.add('translate-y-20', 'opacity-0');
+        }, 2600);
+      }
+
+      /**
+       * Open Modal helper
+       */
+      function openModal(title, htmlContent) {
+        modalTitleEl.textContent = title;
+        modalBodyEl.innerHTML = htmlContent;
+        modalBackdropEl.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        modalBackdropEl.classList.add('hidden');
+      }
+
+      /**
+       * Copy text to clipboard using document.execCommand('copy') fallback
+       */
+      function copyTextToClipboard(text) {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+          document.execCommand('copy');
+          showToast('Copied to clipboard!');
+        } catch (err) {
+          showToast('Failed to copy text.');
+        }
+        document.body.removeChild(textarea);
+      }
+
+      /**
+       * Download CSV file
+       */
+      function downloadCSV(filename, items) {
+        // Add UTF-8 BOM (\uFEFF) so Excel opens Amharic text cleanly without garbled characters
+        const header = 'ID,Product Name,Unit,Price,Status\n';
+        const rows = items
+          .map((item) => {
+            const status = checkedIds.has(item.id)
+              ? 'Checked (Exists)'
+              : 'Unchecked (Missing)';
+            return `${item.id},"${item.name.replace(/"/g, '""')}","${
+              item.unit
+            }",${item.price},"${status}"`;
+          })
+          .join('\n');
+
+        const blob = new Blob(['\uFEFF' + header + rows], {
+          type: 'text/csv;charset=utf-8;',
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast(`Downloaded ${filename}`);
+      }
+
+      // --- Event Listeners ---
+
+      // Search input
+      searchInputEl.addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        if (searchQuery.length > 0) {
+          clearSearchBtnEl.classList.remove('hidden');
+        } else {
+          clearSearchBtnEl.classList.add('hidden');
+        }
+        renderList();
+      });
+
+      // Clear search button
+      clearSearchBtnEl.addEventListener('click', () => {
+        searchQuery = '';
+        searchInputEl.value = '';
+        clearSearchBtnEl.classList.add('hidden');
+        searchInputEl.focus();
+        renderList();
+      });
+
+      // Category dropdown
+      categoryFilterEl.addEventListener('change', (e) => {
+        categoryFilter = e.target.value;
+        renderList();
+      });
+
+      // Filter tabs (All / Checked / Unchecked)
+      filterTabEls.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          statusFilter = tab.dataset.filter;
+
+          filterTabEls.forEach((t) => {
+            t.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+            t.classList.add('text-slate-600');
+          });
+          tab.classList.remove('text-slate-600');
+          tab.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+
+          renderList();
+        });
+      });
+
+      // Empty state reset button
+      emptyResetFiltersBtnEl.addEventListener('click', () => {
+        searchQuery = '';
+        searchInputEl.value = '';
+        clearSearchBtnEl.classList.add('hidden');
+        categoryFilter = 'ALL';
+        categoryFilterEl.value = 'ALL';
+        statusFilter = 'all';
+
+        filterTabEls.forEach((t) => {
+          t.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+          t.classList.add('text-slate-600');
+        });
+        filterTabEls[0].classList.remove('text-slate-600');
+        filterTabEls[0].classList.add(
+          'bg-white',
+          'text-slate-900',
+          'shadow-sm'
+        );
+
+        renderList();
+      });
+
+      // Export Modal Trigger
+      exportBtnEl.addEventListener('click', () => {
+        const checkedItems = PRODUCTS.filter((p) => checkedIds.has(p.id));
+        const uncheckedItems = PRODUCTS.filter((p) => !checkedIds.has(p.id));
+
+        openModal(
+          'Export & Compare Lists',
+          `
+                <p class="text-sm text-slate-600">
+                    Download a CSV spreadsheet (Excel-compatible with Amharic support) or copy the list to share.
+                </p>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <!-- Unchecked / Missing -->
+                    <div class="p-3.5 rounded-xl border border-amber-200 bg-amber-50/60 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-amber-800">የሌሉ (Unchecked)</span>
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900">${uncheckedItems.length}</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <button id="dlUncheckedCsv" type="button" class="flex-1 py-2 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition cursor-pointer">
+                                Download CSV
+                            </button>
+                            <button id="copyUncheckedBtn" type="button" class="py-2 px-3 rounded-lg bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold transition cursor-pointer">
+                                Copy
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Checked / Found -->
+                    <div class="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/60 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">ያሉ (Checked)</span>
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-900">${checkedItems.length}</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <button id="dlCheckedCsv" type="button" class="flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer">
+                                Download CSV
+                            </button>
+                            <button id="copyCheckedBtn" type="button" class="py-2 px-3 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-semibold transition cursor-pointer">
+                                Copy
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-2 border-t border-slate-100">
+                    <button id="dlAllCsv" type="button" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold transition cursor-pointer">
+                        Download Full Report CSV (${PRODUCTS.length} Items)
+                    </button>
+                </div>
+            `
+        );
+
+        document
+          .getElementById('dlUncheckedCsv')
+          .addEventListener('click', () => {
+            downloadCSV('missing_products.csv', uncheckedItems);
+          });
+        document
+          .getElementById('copyUncheckedBtn')
+          .addEventListener('click', () => {
+            const text = uncheckedItems
+              .map((i) => `${i.id} - ${i.name} (${i.unit}) - ${i.price}`)
+              .join('\n');
+            copyTextToClipboard(text || 'No unchecked items.');
+          });
+
+        document
+          .getElementById('dlCheckedCsv')
+          .addEventListener('click', () => {
+            downloadCSV('checked_products.csv', checkedItems);
+          });
+        document
+          .getElementById('copyCheckedBtn')
+          .addEventListener('click', () => {
+            const text = checkedItems
+              .map((i) => `${i.id} - ${i.name} (${i.unit}) - ${i.price}`)
+              .join('\n');
+            copyTextToClipboard(text || 'No checked items.');
+          });
+
+        document.getElementById('dlAllCsv').addEventListener('click', () => {
+          downloadCSV('all_products_status.csv', PRODUCTS);
+        });
+      });
+
+      // Reset All Confirmation Modal Trigger
+      resetBtnEl.addEventListener('click', () => {
+        if (checkedIds.size === 0) {
+          showToast('Checklist is already empty.');
+          return;
+        }
+        openModal(
+          'Reset All Checkmarks?',
+          `
+                <p class="text-sm text-slate-600">
+                    Are you sure you want to uncheck all <strong>${checkedIds.size}</strong> checked items? This cannot be undone.
+                </p>
+                <div class="flex justify-end gap-2.5 pt-2">
+                    <button id="cancelResetBtn" type="button" class="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium transition cursor-pointer">
+                        Cancel
+                    </button>
+                    <button id="confirmResetBtn" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition cursor-pointer">
+                        Yes, Reset All
+                    </button>
+                </div>
+            `
+        );
+
+        document
+          .getElementById('cancelResetBtn')
+          .addEventListener('click', closeModal);
+        document
+          .getElementById('confirmResetBtn')
+          .addEventListener('click', () => {
+            checkedIds.clear();
+            saveState();
+            updateProgress();
+            renderList();
+            closeModal();
+            showToast('All checkmarks cleared.');
+          });
+      });
+
+      // Close modal events
+      closeModalBtnEl.addEventListener('click', closeModal);
+      modalBackdropEl.addEventListener('click', (e) => {
+        if (e.target === modalBackdropEl) closeModal();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (
+          e.key === 'Escape' &&
+          !modalBackdropEl.classList.contains('hidden')
+        ) {
+          closeModal();
+        }
+      });
+
+      // Initialize App
+      loadState();
+      updateProgress();
+      renderList();
+    </script>
+  </body>
+</html>

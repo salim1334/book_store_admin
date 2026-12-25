@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
+import { markChapterContentChanged } from '@/lib/chapter-content-revision';
 
 export async function POST(
   request: NextRequest,
@@ -17,7 +18,7 @@ export async function POST(
     const body = await request.json();
     const { content } = body;
 
-    if (!content) {
+    if (typeof content !== 'string' || !content.trim()) {
       return NextResponse.json(
         { error: 'Content is required' },
         { status: 400 },
@@ -33,10 +34,13 @@ export async function POST(
     if (!chapter || chapter.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
+    if (chapter.book.type !== 'TEXT') {
+      return NextResponse.json({ error: 'Unsupported book type' }, { status: 400 });
+    }
 
     if (
       session.user.role !== 'SUPER_ADMIN' &&
-      chapter.authorId !== session.user.id
+      chapter.book.authorId !== session.user.id
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
@@ -50,14 +54,19 @@ export async function POST(
     let chapterText;
 
     if (existingText) {
+      if (existingText.documentJson != null) {
+        return NextResponse.json({ error: 'Use the rich text editor to edit this page.' }, { status: 409 });
+      }
       // Update existing text
-      chapterText = await prisma.chapterText.update({
-        where: { id: existingText.id },
+      const changed = await prisma.chapterText.updateMany({
+        where: { id: existingText.id, version: existingText.version },
         data: {
           content,
           version: existingText.version + 1,
         },
       });
+      if (!changed.count) return NextResponse.json({ error: 'Page changed. Reload before saving.' }, { status: 409 });
+      chapterText = await prisma.chapterText.findUniqueOrThrow({ where: { id: existingText.id } });
     } else {
       // Create new text
       chapterText = await prisma.chapterText.create({
@@ -70,16 +79,7 @@ export async function POST(
       });
     }
 
-    // Update book version if published
-    if (chapter.book.status === 'PUBLISHED') {
-      await prisma.book.update({
-        where: { id: chapter.bookId },
-        data: {
-          status: 'UNPUBLISHED_CHANGES',
-          version: chapter.book.version + 1,
-        },
-      });
-    }
+    await markChapterContentChanged(chapterId, chapter.bookId);
 
     return NextResponse.json(chapterText);
   } catch (error) {

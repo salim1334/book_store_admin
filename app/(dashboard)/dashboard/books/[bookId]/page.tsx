@@ -2,11 +2,13 @@ import { auth } from '@/auth';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { BookEditor } from '@/components/books/book-editor';
+import { categoryPublicFields } from '@/lib/book-categories';
 
 async function getBook(bookId: string, userId: string, userRole: string) {
   const book = await prisma.book.findUnique({
     where: { id: bookId },
     include: {
+      category: { select: categoryPublicFields },
       author: {
         select: {
           id: true,

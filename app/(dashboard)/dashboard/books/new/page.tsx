@@ -15,20 +15,27 @@ import {
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { CategorySelect } from '@/components/books/category-select';
 
 export default function NewBookPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [pdf, setPdf] = useState<File | null>(null);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
-    type: 'TEXT' as 'TEXT' | 'IMAGE',
+    type: 'TEXT' as 'TEXT' | 'IMAGE' | 'PDF',
     swipeDirection: 'RTL' as 'RTL' | 'LTR',
     isBundled: false,
+    categoryId: null as string | null,
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formData.type === 'PDF' && (!pdf || pdf.size > 100 * 1024 * 1024)) {
+      toast.error('Select a PDF smaller than or equal to 100 MB.');
+      return;
+    }
     setLoading(true);
 
     try {
@@ -42,6 +49,24 @@ export default function NewBookPage() {
 
       if (response.ok) {
         const book = await response.json();
+        if (formData.type === 'PDF' && pdf) {
+          const upload = new FormData();
+          upload.append('pdf', pdf);
+          try {
+            const result = await fetch(`/api/books/${book.id}/pdf`, {
+              method: 'POST',
+              body: upload,
+            });
+            if (!result.ok) {
+              const error = await result.json().catch(() => null);
+              throw new Error(error?.error || 'PDF upload failed.');
+            }
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'PDF upload failed.');
+            router.push(`/dashboard/books/${book.id}`);
+            return;
+          }
+        }
         toast.success('Book created successfully!');
         router.push(`/dashboard/books/${book.id}`);
       } else {
@@ -108,10 +133,12 @@ export default function NewBookPage() {
                 disabled={loading}
               />
             </div>
+            <CategorySelect value={formData.categoryId} disabled={loading}
+              onChange={(categoryId) => setFormData({ ...formData, categoryId })} />
 
             <div className="space-y-2">
               <Label>Book Type *</Label>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <button
                   type="button"
                   onClick={() => setFormData({ ...formData, type: 'TEXT' })}
@@ -142,8 +169,32 @@ export default function NewBookPage() {
                     Chapters contain page images
                   </div>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setFormData({ ...formData, type: 'PDF' })}
+                  disabled={loading}
+                  className={`p-4 border-2 rounded-lg text-left transition-all ${formData.type === 'PDF' ? 'border-green-600 bg-green-50' : 'border-gray-200 hover:border-gray-300'}`}
+                >
+                  <div className="font-semibold mb-1">PDF Book</div>
+                  <div className="text-sm text-gray-500">Upload a full-book PDF</div>
+                </button>
               </div>
             </div>
+
+            {formData.type === 'PDF' && (
+              <div className="space-y-2">
+                <Label htmlFor="book-pdf">Full-book PDF *</Label>
+                <Input
+                  id="book-pdf"
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  required
+                  disabled={loading}
+                  onChange={(e) => setPdf(e.target.files?.[0] ?? null)}
+                />
+                <p className="text-sm text-muted-foreground">Maximum size 100 MB.</p>
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label>Swipe Direction *</Label>

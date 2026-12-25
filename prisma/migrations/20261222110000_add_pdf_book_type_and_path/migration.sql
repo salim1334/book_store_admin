@@ -1,0 +1,3 @@
+ALTER TABLE `books`
+    MODIFY `type` ENUM('IMAGE', 'TEXT', 'PDF') NOT NULL,
+    ADD COLUMN `pdfPath` VARCHAR(191) NULL;

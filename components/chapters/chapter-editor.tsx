@@ -40,6 +40,7 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [editingText, setEditingText] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [title, setTitle] = useState('');
@@ -77,6 +78,9 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
     // If chapter is not loaded yet, skip validation (will be called after load)
     if (!chapter) return null;
 
+    // PDF content belongs to the book; chapters only organize optional audio.
+    if (chapter.book.type === 'PDF') return null;
+
     const pages = chapter.book.type === 'IMAGE' ? chapter.pages : chapter.texts;
     if (pages.length === 0) {
       return `${chapter.book.type} books must have at least one page`;
@@ -110,12 +114,12 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
     setSaving(true);
     try {
       // Prepare the full payload: title, pages, audio
-      const pages =
+      const pages = chapter.book.type === 'PDF' ? [] :
         chapter.book.type === 'IMAGE' ? chapter.pages : chapter.texts;
       const payload = {
         title: title.trim(),
         pages: pages,
-        audioPath: chapter.audios?.[0]?.audioPath || null,
+        ...(chapter.book.type !== 'PDF' && { audioPath: chapter.audios?.[0]?.audioPath || null }),
       };
 
       const response = await fetch(`/api/chapters/${chapter.id}`, {
@@ -206,7 +210,7 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
         });
       }
       // Optionally refresh server components (does not refetch client data)
-      router.refresh();
+      if (!data) router.refresh();
     },
     [router],
   );
@@ -247,7 +251,8 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
   }
 
   // ---- Now we have data and can render normally ----
-  const pages = chapter.book.type === 'IMAGE' ? chapter.pages : chapter.texts;
+  const pages = chapter.book.type === 'PDF' ? [] :
+    chapter.book.type === 'IMAGE' ? chapter.pages : chapter.texts;
 
   return (
     <div className="space-y-6">
@@ -275,7 +280,7 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
               Saved {lastSaved.toLocaleTimeString()}
             </div>
           )}
-          <Button onClick={handleSave} disabled={saving || pages.length === 0}>
+          <Button onClick={handleSave} disabled={saving || editingText || (chapter.book.type !== 'PDF' && pages.length === 0)}>
             {saving ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -284,7 +289,7 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
             ) : (
               <>
                 <Save className="mr-2 h-4 w-4" />
-                Save Chapter
+                {chapter.book.type === 'PDF' ? 'Save Audio Part' : 'Save Chapter'}
               </>
             )}
           </Button>
@@ -324,29 +329,38 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
       {/* Chapter Title */}
       <Card>
         <CardHeader>
-          <CardTitle>Chapter Information</CardTitle>
+          <CardTitle>{chapter.book.type === 'PDF' ? 'Audio Part Information' : 'Chapter Information'}</CardTitle>
           <CardDescription>
-            Basic information about this chapter
+            {chapter.book.type === 'PDF' ? 'Name this recording for readers.' : 'Basic information about this chapter'}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-2">
-            <Label htmlFor="title">Chapter Title *</Label>
+            <Label htmlFor="title">{chapter.book.type === 'PDF' ? 'Part Title' : 'Chapter Title'} *</Label>
             <Input
               id="title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Chapter 1: The Beginning"
+              placeholder={chapter.book.type === 'PDF' ? 'e.g., Part 1: Introduction' : 'e.g., Chapter 1: The Beginning'}
             />
             <p className="text-xs text-gray-500">
-              Give your chapter a clear, descriptive title
+              {chapter.book.type === 'PDF' ? 'Use a descriptive title for the recording' : 'Give your chapter a clear, descriptive title'}
             </p>
           </div>
         </CardContent>
       </Card>
 
       {/* Pages Management */}
-      <Card>
+      {chapter.book.type === 'PDF' ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>PDF audio part</CardTitle>
+            <CardDescription>
+              The PDF is uploaded once on the book page. Use this part to name and upload a recording; image pages are not needed.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      ) : <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             {chapter.book.type === 'TEXT' ? (
@@ -364,7 +378,10 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
         </CardHeader>
         <CardContent>
           <PageManager
-            bookType={chapter.book.type}
+            bookId={chapter.bookId}
+            bookStatus={chapter.book.status}
+            onEditingChange={setEditingText}
+            bookType={chapter.book.type === 'IMAGE' ? 'IMAGE' : 'TEXT'}
             pages={pages}
             chapterId={chapter.id}
             hasAudio={!!chapter.audios?.[0]?.audioPath}
@@ -372,7 +389,7 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
             onUpdate={handleRefresh} // ✅ now passes data
           />
         </CardContent>
-      </Card>
+      </Card>}
 
       {/* Audio */}
       <AudioUploader
@@ -385,9 +402,11 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
       <Card className="border-blue-200 bg-blue-50">
         <CardContent className="pt-6">
           <h3 className="font-medium text-blue-900 mb-2">
-            Tips for creating chapters
+            {chapter.book.type === 'PDF' ? 'Recording tips' : 'Tips for creating chapters'}
           </h3>
-          <ul className="text-sm text-blue-800 space-y-1">
+          {chapter.book.type === 'PDF' ? (
+            <p className="text-sm text-blue-800">Add an optional recording for this part. Timing links are not required. Save to keep the part title.</p>
+          ) : <ul className="text-sm text-blue-800 space-y-1">
             <li>• Give your chapter a clear, descriptive title</li>
             <li>
               •{' '}
@@ -405,16 +424,16 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
             <li>
               • Click **Save Chapter** to persist all changes to the server.
             </li>
-          </ul>
-          <div className="mt-3 pt-3 border-t border-blue-200">
+          </ul>}
+          {chapter.book.type !== 'PDF' && <div className="mt-3 pt-3 border-t border-blue-200">
             <h4 className="font-medium text-blue-900 text-sm mb-1">
               Compression tips for mobile
             </h4>
             <ul className="text-xs text-blue-700 space-y-1">
-              <li>
+              {chapter.book.type === 'IMAGE' && <li>
                 • Images: Resize to 1080×1920 max, export as WebP (quality 80)
                 or JPEG (quality 85). Aim for under 500KB per page.
-              </li>
+              </li>}
               <li>
                 • Audio: Use MP3 or M4A at 64–96 kbps for voice narration. A
                 30-minute chapter should be under 15MB.
@@ -434,7 +453,7 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
                 for recommended tools.
               </li>
             </ul>
-          </div>
+          </div>}
         </CardContent>
       </Card>
     </div>

@@ -15,6 +15,7 @@ enum UserRole {
 enum BookType {
   IMAGE
   TEXT
+  PDF
 }
 
 enum BookStatus {
@@ -47,9 +48,11 @@ model User {
 model Book {
   id              String      @id @default(cuid())
   authorId        String
+  categoryId      String?
   title           String
   description     String?     @db.Text
   coverImage      String?
+  pdfPath         String?
   type            BookType
   status          BookStatus  @default(DRAFT)
   swipeDirection  SwipeDirection @default(RTL)
@@ -63,10 +66,68 @@ model Book {
   
   // Relations
   author          User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  category        Category?   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   chapters        Chapter[]
+  audioParts      BookAudioPart[]
+  textAssets      TextAsset[]
   
   @@index([authorId])
+  @@index([categoryId])
   @@map("books")
+}
+
+model TextAsset {
+  id        String   @id @default(cuid())
+  bookId    String
+  fileName  String
+  createdAt DateTime @default(now())
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([bookId])
+  @@map("text_assets")
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  nameAm    String   @db.VarChar(100)
+  nameAr    String   @db.VarChar(100)
+  nameEn    String   @db.VarChar(100)
+  nameAmKey String   @unique @db.Char(64)
+  nameArKey String   @unique @db.Char(64)
+  nameEnKey String   @unique @db.Char(64)
+  isSystem  Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  books     Book[]
+
+  @@map("categories")
+}
+
+model CategoryAudit {
+  id         String   @id @default(cuid())
+  actorId    String
+  categoryId String
+  action     String   @db.VarChar(16)
+  details    Json
+  createdAt  DateTime @default(now())
+
+  @@index([categoryId, createdAt])
+  @@map("category_audit")
+}
+
+model BookAudioPart {
+  id          String   @id @default(cuid())
+  bookId      String
+  title       String
+  audioPath   String
+  orderIndex  Int
+  timingLinks Json?
+  pageRange   Json?
+  book        Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([bookId, orderIndex])
+  @@map("book_audio_parts")
 }
 
 model Chapter {
@@ -117,6 +178,7 @@ model ChapterText {
   chapterId       String
   authorId        String
   content         String    @db.LongText
+  documentJson    Json?
   orderIndex      Int       @default(1)
   swipeDirection  SwipeDirection @default(RTL)
   audioStartTime  Float?

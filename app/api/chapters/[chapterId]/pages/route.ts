@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
+import { markChapterContentChanged } from '@/lib/chapter-content-revision';
 import { uploadImage } from '@/lib/file-upload';
 import { MAX_TEXT_PAGE_CHARS } from '@/lib/config/upload-limits';
 
@@ -37,13 +38,14 @@ export async function GET(
     // Check authorization
     if (
       session.user.role !== 'SUPER_ADMIN' &&
-      chapter.authorId !== session.user.id
+      chapter.book.authorId !== session.user.id
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     // Return appropriate pages based on book type
-    const pages = chapter.book.type === 'IMAGE' ? chapter.pages : chapter.texts;
+    const pages = chapter.book.type === 'PDF' ? [] :
+      chapter.book.type === 'IMAGE' ? chapter.pages : chapter.texts;
 
     return NextResponse.json({ pages, bookType: chapter.book.type });
   } catch (error) {
@@ -89,12 +91,16 @@ export async function POST(
 
     if (
       session.user.role !== 'SUPER_ADMIN' &&
-      chapter.authorId !== session.user.id
+      chapter.book.authorId !== session.user.id
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     const bookType = chapter.book.type;
+
+    if (bookType === 'PDF') {
+      return NextResponse.json({ error: 'PDF books use the book PDF, not chapter pages.' }, { status: 400 });
+    }
 
     if (bookType === 'IMAGE') {
       // Handle image upload
@@ -136,16 +142,7 @@ export async function POST(
         },
       });
 
-      // Update book version if published
-      if (chapter.book.status === 'PUBLISHED') {
-        await prisma.book.update({
-          where: { id: chapter.bookId },
-          data: {
-            status: 'UNPUBLISHED_CHANGES',
-            version: chapter.book.version + 1,
-          },
-        });
-      }
+      await markChapterContentChanged(chapterId, chapter.bookId);
 
       return NextResponse.json(page, { status: 201 });
     } else {
@@ -153,7 +150,7 @@ export async function POST(
       const body = await request.json();
       const { content } = body;
 
-      if (!content || !content.trim()) {
+      if (typeof content !== 'string') {
         return NextResponse.json(
           { error: 'Content is required' },
           { status: 400 },
@@ -184,16 +181,7 @@ export async function POST(
         },
       });
 
-      // Update book version if published
-      if (chapter.book.status === 'PUBLISHED') {
-        await prisma.book.update({
-          where: { id: chapter.bookId },
-          data: {
-            status: 'UNPUBLISHED_CHANGES',
-            version: chapter.book.version + 1,
-          },
-        });
-      }
+      await markChapterContentChanged(chapterId, chapter.bookId);
 
       return NextResponse.json(textPage, { status: 201 });
     }

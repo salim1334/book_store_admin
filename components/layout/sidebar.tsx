@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Book,
+  Tags,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -51,6 +52,7 @@ export function Sidebar({
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/dashboard/authors', label: 'Authors', icon: Users },
     { href: '/dashboard/all-books', label: 'All Books', icon: FileText },
+    { href: '/dashboard/categories', label: 'Categories', icon: Tags },
     // {
     //   href: '/dashboard/guide#preparing-images',
     //   label: 'Content Guide',

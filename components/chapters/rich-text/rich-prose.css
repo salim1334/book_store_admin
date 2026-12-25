@@ -1,0 +1,25 @@
+.rich-prose { line-height: 1.7; overflow-wrap: anywhere; }
+.rich-prose:focus { outline: none; }
+.rich-prose p { margin: .7em 0; }
+.rich-prose h1, .rich-prose h2, .rich-prose h3 { line-height: 1.3; font-weight: 700; margin: 1em 0 .4em; }
+.rich-prose h1 { font-size: 1.8em; }
+.rich-prose h2 { font-size: 1.45em; }
+.rich-prose h3 { font-size: 1.2em; }
+.rich-prose ul { list-style: disc; padding-inline-start: 1.6em; }
+.rich-prose ol { list-style: decimal; padding-inline-start: 1.6em; }
+.rich-prose li p { margin: .2em 0; }
+.rich-prose blockquote, .rich-prose .rich-callout {
+  border-inline-start: 3px solid #719480; padding: .5em 1em; margin: 1em 0;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.rich-prose pre, .rich-prose code { background: color-mix(in srgb, currentColor 8%, transparent); border-radius: .3em; }
+.rich-prose pre { padding: 1em; overflow-x: auto; white-space: pre; }
+.rich-prose a { color: #398269; text-decoration: underline; }
+.rich-prose hr { margin: 1.4em 0; border-color: #999; }
+.rich-prose img { max-width: 100%; height: auto; border-radius: .5em; }
+.rich-prose figure { margin: 1em 0; }
+.rich-prose figcaption { font-size: .85em; opacity: .75; margin-top: .4em; }
+.rich-prose table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.rich-prose td, .rich-prose th { border: 1px solid #999; padding: .4em; vertical-align: top; }
+.rich-prose th { font-weight: 700; }
+.rich-footnote { color: #398269; cursor: help; }

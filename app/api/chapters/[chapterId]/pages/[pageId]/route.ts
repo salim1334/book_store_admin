@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
+import { markChapterContentChanged } from '@/lib/chapter-content-revision';
 import { uploadImage, deleteFile } from '@/lib/file-upload';
 import { MAX_TEXT_PAGE_CHARS } from '@/lib/config/upload-limits';
+import { RichTextError, readPageBody, saveRichPage } from '@/lib/rich-text/save-page';
 
 export async function PATCH(
   request: NextRequest,
@@ -28,7 +30,7 @@ export async function PATCH(
 
     if (
       session.user.role !== 'SUPER_ADMIN' &&
-      chapter.authorId !== session.user.id
+      chapter.book.authorId !== session.user.id
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
@@ -52,9 +54,9 @@ export async function PATCH(
           );
         }
 
-        // Get existing page
+        // Get the page belonging to this chapter.
         const existingPage = await prisma.chapterPage.findUnique({
-          where: { id: pageId },
+          where: { id: pageId, chapterId },
         });
 
         if (!existingPage) {
@@ -93,16 +95,7 @@ export async function PATCH(
           },
         });
 
-        // Update book version if published
-        if (chapter.book.status === 'PUBLISHED') {
-          await prisma.book.update({
-            where: { id: chapter.bookId },
-            data: {
-              status: 'UNPUBLISHED_CHANGES',
-              version: chapter.book.version + 1,
-            },
-          });
-        }
+        await markChapterContentChanged(chapterId, chapter.bookId);
 
         return NextResponse.json(updatedPage);
       } else {
@@ -111,12 +104,18 @@ export async function PATCH(
           { status: 400 },
         );
       }
-    } else {
+    } else if (bookType === 'TEXT') {
       // Handle text content update
-      const body = await request.json();
+      const body = await readPageBody(request);
       const { content } = body;
+      if (body.documentJson !== undefined) {
+        const updated = await saveRichPage({
+          chapterId, pageId, expectedVersion: Number(body.expectedVersion), document: body.documentJson,
+        });
+        return NextResponse.json(updated);
+      }
 
-      if (!content || !content.trim()) {
+      if (typeof content !== 'string' || !content.trim()) {
         return NextResponse.json(
           { error: 'Content is required' },
           { status: 400 },
@@ -133,36 +132,35 @@ export async function PATCH(
       }
 
       const existingText = await prisma.chapterText.findUnique({
-        where: { id: pageId },
+        where: { id: pageId, chapterId },
       });
 
       if (!existingText) {
         return NextResponse.json({ error: 'Page not found' }, { status: 404 });
       }
+      if (existingText.documentJson != null) {
+        return NextResponse.json({ error: 'Use the rich text editor to edit this page.' }, { status: 409 });
+      }
 
       // Update text content
-      const updatedText = await prisma.chapterText.update({
-        where: { id: pageId },
+      const changed = await prisma.chapterText.updateMany({
+        where: { id: pageId, chapterId, version: existingText.version },
         data: {
           content: content.trim(),
           version: existingText.version + 1,
         },
       });
+      if (!changed.count) return NextResponse.json({ error: 'Page changed. Reload before saving.' }, { status: 409 });
+      const updatedText = await prisma.chapterText.findUniqueOrThrow({ where: { id: pageId } });
 
-      // Update book version if published
-      if (chapter.book.status === 'PUBLISHED') {
-        await prisma.book.update({
-          where: { id: chapter.bookId },
-          data: {
-            status: 'UNPUBLISHED_CHANGES',
-            version: chapter.book.version + 1,
-          },
-        });
-      }
+      await markChapterContentChanged(chapterId, chapter.bookId);
 
       return NextResponse.json(updatedText);
+    } else {
+      return NextResponse.json({ error: 'Unsupported book type' }, { status: 400 });
     }
   } catch (error) {
+    if (error instanceof RichTextError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error('Error updating page:', error);
     return NextResponse.json(
       { error: 'Internal server error' },
@@ -196,7 +194,7 @@ export async function DELETE(
 
     if (
       session.user.role !== 'SUPER_ADMIN' &&
-      chapter.authorId !== session.user.id
+      chapter.book.authorId !== session.user.id
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
@@ -206,7 +204,7 @@ export async function DELETE(
     if (bookType === 'IMAGE') {
       // Delete image page
       const page = await prisma.chapterPage.findUnique({
-        where: { id: pageId },
+        where: { id: pageId, chapterId },
       });
 
       if (!page) {
@@ -223,7 +221,7 @@ export async function DELETE(
     } else {
       // Delete text page
       const textPage = await prisma.chapterText.findUnique({
-        where: { id: pageId },
+        where: { id: pageId, chapterId },
       });
 
       if (!textPage) {
@@ -236,16 +234,7 @@ export async function DELETE(
       });
     }
 
-    // Update book version if published
-    if (chapter.book.status === 'PUBLISHED') {
-      await prisma.book.update({
-        where: { id: chapter.bookId },
-        data: {
-          status: 'UNPUBLISHED_CHANGES',
-          version: chapter.book.version + 1,
-        },
-      });
-    }
+    await markChapterContentChanged(chapterId, chapter.bookId);
 
     return NextResponse.json({ message: 'Page deleted successfully' });
   } catch (error) {

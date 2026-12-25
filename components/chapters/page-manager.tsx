@@ -24,7 +24,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
-import { Textarea } from '@/components/ui/textarea';
+import { RichPageEditor } from './rich-text/rich-page-editor';
+import { RichPreview } from './rich-text/rich-preview';
+import type { RichDocument } from '@/lib/rich-text/document';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   Trash2,
@@ -34,8 +36,6 @@ import {
   Upload,
   Loader2,
   GripVertical,
-  Heading1,
-  Heading2,
   Timer,
 } from 'lucide-react';
 import {
@@ -53,6 +53,8 @@ import {
 
 interface Page {
   id: string;
+  version?: number;
+  documentJson?: unknown;
   content?: string;
   imagePath?: string;
   orderIndex: number;
@@ -64,6 +66,9 @@ interface PageManagerProps {
   bookType: 'TEXT' | 'IMAGE';
   pages: Page[];
   chapterId: string;
+  bookId: string;
+  bookStatus?: string;
+  onEditingChange?: (editing: boolean) => void;
   hasAudio: boolean;
   audioPath?: string | null;
   // onUpdate now expects a data object with the new pages array
@@ -143,6 +148,9 @@ export function PageManager({
   bookType,
   pages: initialPages,
   chapterId,
+  bookId,
+  bookStatus,
+  onEditingChange,
   hasAudio,
   audioPath,
   onUpdate,
@@ -151,7 +159,6 @@ export function PageManager({
   const [pages, setPages] = useState<Page[]>(initialPages);
   const [loading, setLoading] = useState<string | null>(null);
   const [editingPageId, setEditingPageId] = useState<string | null>(null);
-  const [editContent, setEditContent] = useState('');
   const [uploadProgress, setUploadProgress] = useState<
     (UploadProgress & { label: string }) | null
   >(null);
@@ -160,7 +167,6 @@ export function PageManager({
     guideHref: string;
   } | null>(null);
   const [optimizeImages, setOptimizeImages] = useState(true);
-  const editTextareaRef = useRef<HTMLTextAreaElement>(null);
   const audioPlayerRef = useRef<HTMLAudioElement>(null);
 
   const sensors = useSensors(
@@ -216,14 +222,15 @@ export function PageManager({
     return null;
   };
 
-  const handleAddPage = async () => {
+  const createTextPage = async () => {
     if (bookType === 'TEXT') {
+      if (editingPageId) { toast.error('Finish editing the current page first.'); return; }
       setLoading('add-text');
       try {
         const response = await fetch(`/api/chapters/${chapterId}/pages`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: 'New page content...' }),
+          body: JSON.stringify({ content: '' }),
         });
 
         if (response.ok) {
@@ -232,6 +239,8 @@ export function PageManager({
           const updatedPages = [...pages, newPage];
           setPages(updatedPages);
           notifyParent(updatedPages);
+          setEditingPageId(newPage.id);
+          onEditingChange?.(true);
           toast.success('Page added successfully.');
         } else {
           const error = await response.json();
@@ -244,6 +253,16 @@ export function PageManager({
         setLoading(null);
       }
     }
+  };
+
+  const handleAddPage = () => {
+    if (bookStatus === 'PUBLISHED') {
+      toast('Add a page to this published book?', {
+        description: 'The book will be removed from the catalog until published again.',
+        action: { label: 'Add page', onClick: () => void createTextPage() },
+        cancel: { label: 'Cancel', onClick: () => {} },
+      });
+    } else void createTextPage();
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -317,41 +336,8 @@ export function PageManager({
     }
   };
 
-  const handleUpdatePage = async (pageId: string, content: string) => {
-    setLoading(pageId);
-    try {
-      const response = await fetch(
-        `/api/chapters/${chapterId}/pages/${pageId}`,
-        {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content }),
-        },
-      );
-
-      if (response.ok) {
-        // Update local state
-        const updatedPages = pages.map((p) =>
-          p.id === pageId ? { ...p, content } : p,
-        );
-        setPages(updatedPages);
-        setEditingPageId(null);
-        setEditContent('');
-        notifyParent(updatedPages);
-        toast.success('Page updated successfully.');
-      } else {
-        const error = await response.json();
-        toast.error(error.error || 'Failed to update page');
-      }
-    } catch (error) {
-      console.error('Error updating page:', error);
-      toast.error('An error occurred');
-    } finally {
-      setLoading(null);
-    }
-  };
-
   const handleDeletePage = (pageId: string) => {
+    if (editingPageId) { toast.error('Finish editing the current page first.'); return; }
     toast('Are you sure you want to delete this page?', {
       action: {
         label: 'Delete',
@@ -393,6 +379,7 @@ export function PageManager({
   };
 
   const handleDragEnd = async (event: DragEndEvent) => {
+    if (editingPageId) { toast.error('Finish editing the current page first.'); return; }
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
@@ -428,26 +415,6 @@ export function PageManager({
     } finally {
       setLoading(null);
     }
-  };
-
-  // Toggle a "# " (title) or "## " (subtitle) prefix on the line the cursor is on
-  const toggleLinePrefix = (prefix: '# ' | '## ') => {
-    const textarea = editTextareaRef.current;
-    const value = editContent;
-    const cursor = textarea ? textarea.selectionStart : value.length;
-    const lineStart = value.lastIndexOf('\n', cursor - 1) + 1;
-    const lineEndIndex = value.indexOf('\n', lineStart);
-    const lineEnd = lineEndIndex === -1 ? value.length : lineEndIndex;
-    const line = value.slice(lineStart, lineEnd);
-    const currentPrefix = line.startsWith('## ')
-      ? '## '
-      : line.startsWith('# ')
-        ? '# '
-        : '';
-    const stripped = line.slice(currentPrefix.length);
-    const newLine = currentPrefix === prefix ? stripped : prefix + stripped;
-    setEditContent(value.slice(0, lineStart) + newLine + value.slice(lineEnd));
-    textarea?.focus();
   };
 
   // Capture the audio player's current position into a page timing field
@@ -515,15 +482,13 @@ export function PageManager({
   };
 
   const startEditing = (page: Page) => {
+    if (editingPageId && editingPageId !== page.id) {
+      toast.error('Finish editing the current page first.');
+      return;
+    }
     setEditingPageId(page.id);
-    setEditContent(page.content || '');
+    onEditingChange?.(true);
   };
-
-  const cancelEditing = () => {
-    setEditingPageId(null);
-    setEditContent('');
-  };
-
   // ---- Render logic (unchanged) ----
   if (pages.length === 0) {
     return (
@@ -736,6 +701,8 @@ export function PageManager({
                               </h4>
                             </div>
                             <div className="flex items-center gap-2">
+                              {editingPageId !== page.id && <Button type="button" variant="outline" size="sm"
+                                onClick={() => startEditing(page)}>Edit</Button>}
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -753,100 +720,40 @@ export function PageManager({
                           </div>
 
                           {editingPageId === page.id ? (
-                            <div className="space-y-2">
-                              <div className="flex flex-wrap items-center gap-1">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => toggleLinePrefix('# ')}
-                                  title="Make the current line a title"
-                                >
-                                  <Heading1 className="mr-1 h-4 w-4" /> Title
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => toggleLinePrefix('## ')}
-                                  title="Make the current line a subtitle"
-                                >
-                                  <Heading2 className="mr-1 h-4 w-4" /> Subtitle
-                                </Button>
-                                <span className="text-xs text-gray-400 ml-2">
-                                  Start a line with &quot;# &quot; for a title
-                                  or &quot;## &quot; for a subtitle.
-                                </span>
-                              </div>
-                              <Textarea
-                                ref={editTextareaRef}
-                                value={editContent}
-                                onChange={(e) => setEditContent(e.target.value)}
-                                rows={8}
-                                className="font-mono text-sm"
-                                disabled={loading === page.id}
-                              />
-                              <div className="flex items-center justify-between text-xs">
-                                <span
-                                  className={
-                                    editContent.trim().length >
-                                    MAX_TEXT_PAGE_CHARS
-                                      ? 'text-red-600 font-medium'
-                                      : 'text-gray-500'
-                                  }
-                                >
-                                  {editContent.length.toLocaleString()} /{' '}
-                                  {MAX_TEXT_PAGE_CHARS.toLocaleString()}{' '}
-                                  characters
-                                </span>
-                              </div>
-                              {editContent.trim().length >
-                                MAX_TEXT_PAGE_CHARS && (
-                                <p className="text-xs text-red-600">
-                                  This page is over the{' '}
-                                  {MAX_TEXT_PAGE_CHARS.toLocaleString()}{' '}
-                                  character limit. Please move the extra text to
-                                  an additional page.
-                                </p>
-                              )}
-                              <div className="flex gap-2">
-                                <Button
-                                  size="sm"
-                                  onClick={() =>
-                                    handleUpdatePage(page.id, editContent)
-                                  }
-                                  disabled={
-                                    loading === page.id ||
-                                    !editContent.trim() ||
-                                    editContent.trim().length >
-                                      MAX_TEXT_PAGE_CHARS
-                                  }
-                                >
-                                  {loading === page.id ? (
-                                    <>
-                                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />{' '}
-                                      Saving...
-                                    </>
-                                  ) : (
-                                    'Save'
-                                  )}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={cancelEditing}
-                                  disabled={loading === page.id}
-                                >
-                                  Cancel
-                                </Button>
-                              </div>
-                            </div>
+                            <RichPageEditor
+                              page={{ ...page, version: page.version ?? 1 }}
+                              chapterId={chapterId}
+                              bookId={bookId}
+                              autoSave={bookStatus !== 'PUBLISHED'}
+                              onClose={() => { setEditingPageId(null); onEditingChange?.(false); }}
+                              onDiscard={() => {
+                                void (async () => {
+                                  try {
+                                    const response = await fetch(`/api/chapters/${chapterId}`);
+                                    if (!response.ok) throw new Error();
+                                    const data = await response.json();
+                                    const refreshed: Page[] = [...data.texts].sort(
+                                      (a, b) => a.orderIndex - b.orderIndex,
+                                    );
+                                    setPages(refreshed); notifyParent(refreshed);
+                                  } catch { toast.error('Reload the chapter to see the latest saved pages.'); }
+                                  setEditingPageId(null); onEditingChange?.(false);
+                                })();
+                              }}
+                              onSaved={saved => {
+                                const updated = pages.map(p => p.id === saved.id ? { ...p, ...saved } : p);
+                                setPages(updated);
+                                notifyParent(updated);
+                              }}
+                            />
                           ) : (
                             <div
                               className="prose prose-sm max-w-none cursor-pointer hover:bg-gray-50 p-3 rounded border"
                               onClick={() => startEditing(page)}
                             >
-                              {renderContentPreview(page.content)}
+                              {page.documentJson
+                                ? <RichPreview doc={(page.documentJson as RichDocument).doc} />
+                                : renderContentPreview(page.content)}
                             </div>
                           )}
 

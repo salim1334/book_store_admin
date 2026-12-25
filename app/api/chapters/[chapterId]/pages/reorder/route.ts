@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
+import { markChapterContentChanged } from '@/lib/chapter-content-revision';
 
 export async function POST(
   request: NextRequest,
@@ -26,7 +27,7 @@ export async function POST(
 
     if (
       session.user.role !== 'SUPER_ADMIN' &&
-      chapter.authorId !== session.user.id
+      chapter.book.authorId !== session.user.id
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
@@ -34,45 +35,44 @@ export async function POST(
     const body = await request.json();
     const { pageIds } = body;
 
-    if (!Array.isArray(pageIds) || pageIds.length === 0) {
+    if (
+      !Array.isArray(pageIds) ||
+      pageIds.length === 0 ||
+      pageIds.some((id) => typeof id !== 'string' || !id) ||
+      new Set(pageIds).size !== pageIds.length
+    ) {
       return NextResponse.json({ error: 'Invalid page IDs' }, { status: 400 });
     }
 
     const bookType = chapter.book.type;
+    if (bookType !== 'IMAGE' && bookType !== 'TEXT') {
+      return NextResponse.json({ error: 'Unsupported book type' }, { status: 400 });
+    }
 
     // Update order indices based on book type
     if (bookType === 'IMAGE') {
       // Update ChapterPage order
-      await Promise.all(
+      await prisma.$transaction(
         pageIds.map((pageId, index) =>
           prisma.chapterPage.update({
-            where: { id: pageId },
+            where: { id: pageId, chapterId },
             data: { orderIndex: index },
           })
         )
       );
     } else {
       // Update ChapterText order
-      await Promise.all(
+      await prisma.$transaction(
         pageIds.map((pageId, index) =>
           prisma.chapterText.update({
-            where: { id: pageId },
+            where: { id: pageId, chapterId },
             data: { orderIndex: index },
           })
         )
       );
     }
 
-    // Update book version if published
-    if (chapter.book.status === 'PUBLISHED') {
-      await prisma.book.update({
-        where: { id: chapter.bookId },
-        data: {
-          status: 'UNPUBLISHED_CHANGES',
-          version: chapter.book.version + 1,
-        },
-      });
-    }
+    await markChapterContentChanged(chapterId, chapter.bookId);
 
     return NextResponse.json({ message: 'Pages reordered successfully' });
   } catch (error) {

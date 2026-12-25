@@ -1,4 +1,5 @@
-import { writeFile, mkdir, unlink } from 'fs/promises';
+import { writeFile, mkdir, unlink, rename } from 'fs/promises';
+import { randomUUID } from 'crypto';
 import { existsSync } from 'fs';
 import path from 'path';
 
@@ -21,6 +22,34 @@ export interface UploadResult {
   success: boolean;
   filePath?: string;
   error?: string;
+}
+
+export const MAX_PDF_SIZE_BYTES = 100 * 1024 * 1024;
+
+/** Save a full-book PDF at its stable public path. */
+export async function uploadPdf(file: File, bookId: string): Promise<UploadResult> {
+  if (!/^[a-zA-Z0-9_-]+$/.test(bookId)) {
+    return { success: false, error: 'Invalid book ID.' };
+  }
+  if (file.size < 5 || file.size > MAX_PDF_SIZE_BYTES) {
+    return { success: false, error: 'PDF must be between 5 bytes and 100 MB.' };
+  }
+  const header = Buffer.from(await file.slice(0, 5).arrayBuffer());
+  if (header.toString('ascii') !== '%PDF-') {
+    return { success: false, error: 'The uploaded file is not a PDF.' };
+  }
+  const directory = path.join(process.cwd(), 'public', 'uploads', 'books', bookId);
+  const temporary = path.join(directory, `book-${randomUUID()}.tmp`);
+  try {
+    await mkdir(directory, { recursive: true });
+    await writeFile(temporary, Buffer.from(await file.arrayBuffer()), { flag: 'wx' });
+    await rename(temporary, path.join(directory, 'book.pdf'));
+    return { success: true, filePath: `/uploads/books/${bookId}/book.pdf` };
+  } catch (error) {
+    await unlink(temporary).catch(() => {});
+    console.error('Error uploading PDF:', error);
+    return { success: false, error: 'Failed to save the PDF.' };
+  }
 }
 
 export interface UploadImageOptions {

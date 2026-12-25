@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Plus, BookOpen } from 'lucide-react';
 import { BookCard } from '@/components/books/book-card';
+import { categoryPublicFields } from '@/lib/book-categories';
 
 async function getBooks(userId: string) {
   return prisma.book.findMany({
@@ -14,6 +15,7 @@ async function getBooks(userId: string) {
       deletedAt: null,
     },
     include: {
+      category: { select: categoryPublicFields },
       _count: {
         select: {
           chapters: true,

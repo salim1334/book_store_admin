@@ -94,6 +94,10 @@ export function BookCard({ book }: { book: any }) {
             <span className="text-gray-500">Type:</span>
             <span className="font-medium">{book.type}</span>
           </div>
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="text-gray-500">Category:</span>
+            <span className="font-medium" dir="auto">{book.category?.nameEn ?? 'Unassigned'}</span>
+          </div>
           <div className="flex items-center justify-between text-sm">
             <span className="text-gray-500">Chapters:</span>
             <span className="font-medium">{book._count.chapters}</span>

@@ -50,18 +50,15 @@ export async function POST(
       data: {
         coverImage: uploadResult.filePath!,
         version: { increment: 1 },
+        ...(book.status === 'PUBLISHED' && { status: 'UNPUBLISHED_CHANGES' }),
       },
     });
 
-    // Mark for republishing if it was published
-    if (book.status === 'PUBLISHED') {
-      await prisma.book.update({
-        where: { id: bookId },
-        data: { status: 'UNPUBLISHED_CHANGES' },
-      });
-    }
-
-    return NextResponse.json({ coverImage: updatedBook.coverImage });
+    return NextResponse.json({
+      coverImage: updatedBook.coverImage,
+      version: updatedBook.version,
+      status: updatedBook.status,
+    });
   } catch (error) {
     console.error('Error uploading cover image:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

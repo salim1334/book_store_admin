@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
 import { validateBookForPublish } from '@/lib/publish-validation';
+import { categoryPublicFields, requireBookActor } from '@/lib/book-categories';
+import { Prisma } from '@prisma/client';
 
 export async function GET(
   request: NextRequest,
@@ -18,6 +20,7 @@ export async function GET(
     const book = await prisma.book.findUnique({
       where: { id: bookId },
       include: {
+        category: { select: categoryPublicFields },
         author: {
           select: {
             id: true,
@@ -69,11 +72,8 @@ export async function PATCH(
 ) {
   const { bookId } = await params;
   try {
-    const session = await auth();
-
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const actor = await requireBookActor(request);
+    if (actor.error) return actor.error;
 
     const book = await prisma.book.findUnique({
       where: { id: bookId },
@@ -85,21 +85,38 @@ export async function PATCH(
 
     // Check authorization
     if (
-      session.user.role !== 'SUPER_ADMIN' &&
-      book.authorId !== session.user.id
+      actor.role !== 'SUPER_ADMIN' &&
+      book.authorId !== actor.actorId
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     const body = await request.json();
-    const { title, description, coverImage, isHidden, status, swipeDirection } =
+    const { title, description, coverImage, isHidden, status, swipeDirection, categoryId, expectedVersion } =
       body;
+    if (expectedVersion !== undefined && expectedVersion !== book.version) {
+      return NextResponse.json({ error: 'This book changed. Refresh before saving.' }, { status: 409 });
+    }
+
+    if (categoryId != null && (typeof categoryId !== 'string' ||
+      !await prisma.category.findUnique({ where: { id: categoryId }, select: { id: true } }))) {
+      return NextResponse.json({ error: 'Invalid category.' }, { status: 400 });
+    }
+    const nextCategoryId = categoryId === undefined ? book.categoryId : categoryId;
+    if (status === 'PUBLISHED' && !nextCategoryId) {
+      return NextResponse.json({
+        error: 'Select a category before publishing.',
+        issues: ['Select a category before publishing.'],
+      }, { status: 400 });
+    }
+    const categoryChanged = categoryId !== undefined && categoryId !== book.categoryId;
 
     // Pre-publish validation: block publishing incomplete books
     if (status === 'PUBLISHED') {
       const bookForValidation = await prisma.book.findUnique({
         where: { id: bookId },
         include: {
+          audioParts: true,
           chapters: {
             where: { deletedAt: null },
             orderBy: { orderIndex: 'asc' },
@@ -125,26 +142,32 @@ export async function PATCH(
     }
 
     // If book is published and being edited, create unpublished changes status
-    const newStatus =
-      book.status === 'PUBLISHED' &&
-      (title || description || coverImage || swipeDirection)
-        ? 'UNPUBLISHED_CHANGES'
-        : status || book.status;
+    const changed = categoryChanged ||
+      (title !== undefined && title !== book.title) ||
+      (description !== undefined && description !== book.description) ||
+      (coverImage !== undefined && coverImage !== book.coverImage) ||
+      (swipeDirection !== undefined && swipeDirection !== book.swipeDirection) ||
+      (isHidden !== undefined && isHidden !== book.isHidden);
+    const newStatus = status === 'PUBLISHED' ? 'PUBLISHED'
+      : book.status === 'PUBLISHED' && changed ? 'UNPUBLISHED_CHANGES'
+      : status || book.status;
 
     const updatedBook = await prisma.book.update({
-      where: { id: bookId },
+      where: { id: bookId, version: book.version },
       data: {
         ...(title && { title }),
         ...(description !== undefined && { description }),
         ...(coverImage !== undefined && { coverImage }),
         ...(isHidden !== undefined && { isHidden }),
+        ...(categoryId !== undefined && { categoryId }),
         ...(swipeDirection &&
           ['RTL', 'LTR'].includes(swipeDirection) && { swipeDirection }),
         status: newStatus,
         ...(newStatus === 'PUBLISHED' && { publishedAt: new Date() }),
-        version: book.version + 1,
+        version: book.version + (changed || newStatus !== book.status ? 1 : 0),
       },
       include: {
+        category: { select: categoryPublicFields },
         author: {
           select: {
             id: true,
@@ -170,6 +193,10 @@ export async function PATCH(
 
     return NextResponse.json(updatedBook);
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError &&
+      (error.code === 'P2025' || error.code === 'P2003')) {
+      return NextResponse.json({ error: 'The book or category changed. Refresh and try again.' }, { status: 409 });
+    }
     console.error('Error updating book:', error);
     return NextResponse.json(
       { error: 'Internal server error' },

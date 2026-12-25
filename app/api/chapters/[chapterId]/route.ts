@@ -3,6 +3,7 @@ import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
 import { validateAudioTimings } from '@/lib/audio-timing';
 import type { ChapterText, ChapterPage } from '@prisma/client';
+import { RichTextError } from '@/lib/rich-text/save-page';
 
 export async function GET(
   request: NextRequest,
@@ -35,7 +36,7 @@ export async function GET(
     // Check authorization
     if (
       session.user.role !== 'SUPER_ADMIN' &&
-      chapter.authorId !== session.user.id
+      chapter.book.authorId !== session.user.id
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
@@ -72,13 +73,18 @@ export async function PUT(
 
     if (
       session.user.role !== 'SUPER_ADMIN' &&
-      chapter.authorId !== session.user.id
+      chapter.book.authorId !== session.user.id
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     const body = await request.json();
-    const { title, pages, audioPath } = body;
+    const { title, audioPath } = body;
+    const pages = chapter.book.type === 'PDF' ? [] : body.pages;
+
+    if (typeof title !== 'string' || !title.trim() || !Array.isArray(pages)) {
+      return NextResponse.json({ error: 'A title and valid pages are required' }, { status: 400 });
+    }
 
     const hasAudio = !!audioPath;
     const timingError = validateAudioTimings(pages, hasAudio);
@@ -105,34 +111,41 @@ export async function PUT(
         const existingPages = await tx.chapterText.findMany({
           where: { chapterId },
         });
+        const existingById = new Map(existingPages.map(page => [page.id, page]));
+        if (incomingPageIds.size !== pages.length ||
+            pages.some((page: { id: string }) => !existingById.has(page.id)))
+          throw new RichTextError('A page does not belong to this chapter.', 400);
+        for (const page of existingPages) {
+          const incoming = pages.find((p: { id: string }) => p.id === page.id);
+          if (incoming?.version != null && incoming.version !== page.version)
+            throw new RichTextError('A page changed. Reload the chapter before saving.', 409);
+          if (page.documentJson != null &&
+              (!incoming || incoming.content !== page.content || incoming.version !== page.version))
+            throw new RichTextError('A rich page changed. Reload the chapter before saving.', 409);
+        }
         const pagesToDelete = existingPages.filter(
           (p) => !incomingPageIds.has(p.id),
         );
 
         for (const page of pagesToDelete) {
-          await tx.chapterText.delete({ where: { id: page.id } });
+          const deleted = await tx.chapterText.deleteMany({ where: { id: page.id, chapterId, version: page.version } });
+          if (!deleted.count) throw new RichTextError('A page changed. Reload before saving.', 409);
         }
 
         for (let i = 0; i < pages.length; i++) {
           const pageData = pages[i];
-          await tx.chapterText.upsert({
-            where: { id: pageData.id },
-            create: {
-              id: pageData.id,
-              content: pageData.content || '',
-              orderIndex: i,
-              chapterId: chapterId,
-              authorId: session.user.id,
-              audioStartTime: hasAudio ? pageData.audioStartTime : null,
-              audioEndTime: hasAudio ? pageData.audioEndTime : null,
-            },
-            update: {
-              content: pageData.content || '',
+          const existing = existingById.get(pageData.id)!;
+          const changed = await tx.chapterText.updateMany({
+            where: { id: existing.id, chapterId, version: existing.version },
+            data: {
+              ...(existing.documentJson == null ? { content: pageData.content || '' } : {}),
               orderIndex: i,
               audioStartTime: hasAudio ? pageData.audioStartTime : null,
               audioEndTime: hasAudio ? pageData.audioEndTime : null,
+              version: { increment: 1 },
             },
           });
+          if (!changed.count) throw new RichTextError('A page changed. Reload before saving.', 409);
         }
       } else if (newChapter.book.type === 'IMAGE') {
         const existingPages = await tx.chapterPage.findMany({
@@ -170,7 +183,7 @@ export async function PUT(
       }
 
       // 3. Update Audio
-      const existingAudio = await tx.chapterAudio.findFirst({
+      const existingAudio = audioPath === undefined ? null : await tx.chapterAudio.findFirst({
         where: { chapterId: chapterId },
       });
 
@@ -220,6 +233,7 @@ export async function PUT(
 
     return NextResponse.json(finalChapter);
   } catch (error) {
+    if (error instanceof RichTextError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error('Error saving chapter:', error);
     return NextResponse.json(
       { error: 'Internal server error' },
@@ -252,7 +266,7 @@ export async function PATCH(
     // Check authorization
     if (
       session.user.role !== 'SUPER_ADMIN' &&
-      chapter.authorId !== session.user.id
+      chapter.book.authorId !== session.user.id
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
@@ -314,7 +328,7 @@ export async function DELETE(
     // Check authorization
     if (
       session.user.role !== 'SUPER_ADMIN' &&
-      chapter.authorId !== session.user.id
+      chapter.book.authorId !== session.user.id
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { validateMobileApiKey } from '@/lib/mobile-auth';
+import { withPdfAudioParts } from '@/lib/pdf-audio-parts';
 
 export async function GET(
   request: NextRequest,
@@ -20,6 +21,7 @@ export async function GET(
         id: bookId,
       },
       include: {
+        audioParts: { orderBy: [{ orderIndex: 'asc' }, { id: 'asc' }] },
         author: {
           select: {
             id: true,
@@ -38,10 +40,12 @@ export async function GET(
               },
             },
             audios: {
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
               select: {
                 id: true,
                 audioPath: true,
                 duration: true,
+                version: true,
               },
             },
           },
@@ -57,7 +61,7 @@ export async function GET(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    return NextResponse.json(book);
+    return NextResponse.json(withPdfAudioParts(book));
   } catch (error) {
     console.error('Error fetching mobile book:', error);
     return NextResponse.json(
