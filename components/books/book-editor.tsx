@@ -134,7 +134,7 @@ function SortableChapterItem({
           </Button>
         </Link>
         <ConfirmDialog
-          title={`Delete "${chapter.title}"?`}
+          title={`Move "${chapter.title}" to Archive?`}
           description="This moves the chapter and its content to Archive. You can restore it later."
           confirmLabel="Move to Archive"
           destructive
@@ -151,10 +151,10 @@ function SortableChapterItem({
               onClick={(event) => event.stopPropagation()}
               disabled={isDeleting}
               className="min-h-11 text-destructive hover:text-destructive"
-              aria-label={`Delete ${chapter.title}`}
+              aria-label={`Move ${chapter.title} to Archive`}
             >
               {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-              Delete
+              Move to Archive
             </Button>
           )}
         />
@@ -168,6 +168,7 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
   const [book, setBook] = useState(initialBook);
   const [saving, setSaving] = useState(false);
   const [savingCategory, setSavingCategory] = useState(false);
+  const [savingCompletion, setSavingCompletion] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [coverImageLoading, setCoverImageLoading] = useState(false);
   const [pdfUploading, setPdfUploading] = useState(false);
@@ -287,6 +288,30 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
       toast.error('An error occurred while saving.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleToggleCompletion = async () => {
+    const isComplete = !book.isComplete;
+    setSavingCompletion(true);
+    try {
+      const response = await fetch(`/api/books/${book.id}/completion`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isComplete }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        toast.error(result?.error ?? 'Could not update book completion.');
+        return;
+      }
+      setBook((current: any) => ({ ...current, isComplete: result.isComplete }));
+      toast.success(result.isComplete ? 'Book marked as finished.' : 'Book marked as unfinished.');
+    } catch (error) {
+      console.error('Error updating book completion:', error);
+      toast.error('Could not update book completion.');
+    } finally {
+      setSavingCompletion(false);
     }
   };
 
@@ -588,6 +613,33 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
           )}
         </div>
       </div>
+
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Book completion</CardTitle>
+            <CardDescription className="mt-1">
+              Readers can see whether this book is still being updated in the mobile app.
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Badge variant={book.isComplete ? 'secondary' : 'outline'}>
+              {book.isComplete ? 'Finished' : 'Unfinished'}
+            </Badge>
+            <Button
+              type="button"
+              variant={book.isComplete ? 'outline' : 'default'}
+              className="min-h-11"
+              onClick={handleToggleCompletion}
+              disabled={savingCompletion}
+            >
+              {savingCompletion ? (
+                <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</>
+              ) : book.isComplete ? 'Mark as unfinished' : 'Mark as finished'}
+            </Button>
+          </div>
+        </CardHeader>
+      </Card>
 
       {/* Book Details */}
       <Card>

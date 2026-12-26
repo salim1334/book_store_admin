@@ -118,7 +118,7 @@ export async function POST(
       let oldPath: string | null = null;
       const audio = await prisma.$transaction(async (tx) => {
         const existing = await tx.chapterAudio.findFirst({
-          where: { chapterId }, orderBy: { createdAt: 'desc' },
+          where: { chapterId, deletedAt: null }, orderBy: { createdAt: 'desc' },
         });
         oldPath = existing?.audioPath ?? null;
         const saved = existing

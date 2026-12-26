@@ -25,7 +25,7 @@ export async function GET(request: Request) {
       },
       select: {
         id: true, title: true, description: true, coverImage: true, pdfPath: true,
-        type: true, swipeDirection: true, version: true, status: true,
+        type: true, swipeDirection: true, version: true, status: true, isComplete: true,
         categoryId: true, category: { select: categoryPublicFields },
         author: { select: { id: true, name: true } },
         _count: { select: { chapters: { where: { deletedAt: null } } } },

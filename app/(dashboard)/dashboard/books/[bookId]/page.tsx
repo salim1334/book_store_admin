@@ -25,7 +25,7 @@ async function getBook(bookId: string, userId: string, userRole: string) {
             orderBy: { orderIndex: 'asc' },
           },
           texts: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
-          audios: true,
+          audios: { where: { deletedAt: null } },
         },
       },
     },

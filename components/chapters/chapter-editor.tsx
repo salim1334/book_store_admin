@@ -281,7 +281,7 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
             )}
           </Button>
           <ConfirmDialog
-            title={`Delete "${chapter.title}"?`}
+            title={`Move "${chapter.title}" to Archive?`}
             description="This moves the chapter and its content to Archive. You can restore it later."
             confirmLabel="Move to Archive"
             destructive
@@ -289,7 +289,7 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
             trigger={(
               <Button variant="outline" className="min-h-11 text-destructive hover:text-destructive" disabled={deleting}>
                 <Trash2 className="h-4 w-4" />
-                Delete
+                Move to Archive
               </Button>
             )}
           />

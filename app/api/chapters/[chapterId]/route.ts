@@ -26,7 +26,7 @@ export async function GET(
           orderBy: { orderIndex: 'asc' },
         },
         texts: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
-        audios: true,
+        audios: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
       },
     });
 
@@ -192,7 +192,8 @@ export async function PUT(
 
       // 3. Update Audio
       const existingAudio = audioPath === undefined ? null : await tx.chapterAudio.findFirst({
-        where: { chapterId: chapterId },
+        where: { chapterId, deletedAt: null },
+        orderBy: { createdAt: 'desc' },
       });
 
       if (audioPath) {
@@ -211,7 +212,7 @@ export async function PUT(
           });
         }
       } else if (existingAudio) {
-        await tx.chapterAudio.delete({ where: { id: existingAudio.id } });
+        await tx.chapterAudio.update({ where: { id: existingAudio.id }, data: { deletedAt: new Date(), version: { increment: 1 } } });
       }
 
       // 4. Update Book Status if needed
@@ -235,7 +236,7 @@ export async function PUT(
         book: true,
         pages: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
         texts: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
-        audios: true,
+        audios: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
       },
     });
 
@@ -341,24 +342,22 @@ export async function DELETE(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // Soft delete
-    await prisma.chapter.update({
-      where: { id: chapterId },
-      data: {
-        deletedAt: new Date(),
-      },
-    });
-
-    // Update book version if published
-    if (chapter.book.status === 'PUBLISHED') {
-      await prisma.book.update({
+    await prisma.$transaction(async (tx) => {
+      await tx.chapter.update({
+        where: { id: chapterId },
+        data: { deletedAt: new Date() },
+      });
+      await tx.book.update({
         where: { id: chapter.bookId },
         data: {
-          status: 'UNPUBLISHED_CHANGES',
-          version: chapter.book.version + 1,
+          isComplete: false,
+          ...(chapter.book.status === 'PUBLISHED' ? {
+            status: 'UNPUBLISHED_CHANGES',
+            version: { increment: 1 },
+          } : {}),
         },
       });
-    }
+    });
 
     return NextResponse.json({ message: 'Chapter moved to Archive' });
   } catch (error) {

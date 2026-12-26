@@ -88,22 +88,24 @@ Make the author and admin workflows clear, responsive, accessible, and comfortab
 - [x] Tailor steps to TEXT, IMAGE, and PDF book types; provide a separate SuperAdmin path.
 - [x] Add short contextual tips and links to the content guide.
 - [x] Let users dismiss onboarding and restart it from Help; persist completion per account.
-- [ ] Evaluate a route-aware tour library only after the checklist is used and reviewed.
+- [ ] After authors have used the checklist, review their feedback and decide whether a route-aware tour adds value. This evaluation is deferred until there is usage evidence.
 
 **Acceptance:** New authors have clear next steps and returning authors can dismiss or restart guidance without interruption.
 
 ### Phase 7 — Quality pass and rollout
 
+- [x] Manually review the local admin UI visually; the user confirmed the current rendering looks correct.
 - [ ] Review phone, tablet portrait/landscape, and desktop layouts in Safari and Chromium browsers.
-- [ ] Check keyboard-only navigation, focus restoration, screen-reader labels, and color contrast.
-- [ ] Exercise upload failures/retries, draft recovery, publication blockers, and asset permission boundaries.
-- [ ] Verify the central Archive restores books, chapters, image/text pages, and media while preserving ownership and content order.
-- [ ] Confirm mobile API media URLs remain compatible through database and library changes.
-- [ ] Record practical outcomes: draft resumption, upload failure rate, and completion of first publication.
+- [ ] Check keyboard-only navigation, focus restoration, screen-reader labels, and color contrast with keyboard and assistive technology.
+- [ ] Exercise upload failures/retries, draft recovery, publication blockers, and asset permission boundaries in the running app.
+- [x] Add Archive permanent-delete actions for books, chapters, image/text pages, audio narrations, and archived media. Routes enforce owner/SuperAdmin scope, archived-only deletion, and prevent deleting media files with remaining content references.
+- [ ] End-to-end verify that the central Archive restores and permanently deletes books, chapters, image/text pages, narrations, and media while preserving ownership and content order. The new deletion paths passed a source review; interactive delete and permission checks remain open.
+- [x] Confirm mobile API media URL compatibility: mobile and catalog endpoints still return the existing media URL fields; archived books, chapters, and pages are filtered out.
+- [ ] Record practical outcomes after author use: draft resumption, upload failure rate, and completion of first publication.
 
 ## Current Implementation Step
 
-Phases 1 through 6 are complete at the code level. Phase 4 provides the owner-scoped media library and reuse flows. Phase 5 adds persistent Light/Dark/System preferences and semantic colors across core admin screens. Phase 6 adds a book-type-aware author checklist, account-persisted dismissal, restart from the content guide, and a separate SuperAdmin quick-start. Recent Phase 7 work fixes the chapter list contrast in dark mode and adds a central Archive for soft-deleted books, chapters, image/text pages, and archived media, with ownership-aware restore actions. New page deletions now retain their rows and image objects for recovery. The legacy production media migration remains a plan only; local test uploads were not backfilled. Next: review the onboarding checklist and decide whether a route-aware tour adds value, then continue the Phase 7 quality pass.
+Phases 1 through 6 are implemented at the code level. Phase 4 provides the owner-scoped media library and reuse flows. Phase 5 adds persistent Light/Dark/System preferences and semantic colors across core admin screens. Phase 6 adds a book-type-aware author checklist, account-persisted dismissal, restart from the content guide, and a separate SuperAdmin quick-start. Phase 7 includes the dark chapter-card contrast fix and a central Archive for soft-deleted books, chapters, image/text pages, audio narrations, and archived media. Authors can restore or permanently delete their own archived items; SuperAdmins can manage all owners' items. New page and narration deletions retain their records and files for recovery. Archived media can be permanently deleted only when no content references it. The user manually confirmed the local UI visual review. Source review confirms mobile/catalog URLs remain compatible and exclude archived content. New permanent-delete routes and ownership guards passed source review; interactive delete and permission checks remain outstanding. The route-aware tour decision is deferred until authors have used the checklist and provided feedback. The legacy production media migration remains a plan only; local test uploads were not backfilled. Remaining Phase 7 items require hands-on browser/accessibility review or author usage.
 
 ## Progress Log
 
@@ -131,3 +133,5 @@ Phases 1 through 6 are complete at the code level. Phase 4 provides the owner-sc
 - 2026-12-26 - Added a TEXT/IMAGE/PDF-aware first-book checklist, a separate SuperAdmin quick-start, a contextual content-guide link, and account-persisted dismiss/restart controls. Added and applied the additive onboarding preference migration to the local book_store database.
 
 - 2026-12-26 - Added a central Archive route for soft-deleted books, chapters, image pages, text pages, and archived media. Added restore endpoints with author ownership checks, preserved content ordering during restore, and converted new page deletions from hard delete to soft delete. Applied the additive page soft-delete migration locally.
+- 2026-12-26 - Reviewed Archive pagination and accessibility semantics; changed the item selectors to a labeled button group and ensured restoring the only item on a later page moves back to the previous page. Audited mobile/catalog response fields for compatibility. Browser automation was unavailable, so remaining end-to-end and device checks stay open in Phase 7.
+- 2026-12-26 - User manually confirmed the current local UI visual review. Replaced hard deletion of chapter narrations with soft deletion and Archive restore; added explicit permanent-delete actions for archived content and media with owner checks and media-reference protection. Added and applied the local `ChapterAudio.deletedAt` migration. Ordinary delete confirmations now clearly say “Move to Archive”; media files require archiving before permanent deletion.

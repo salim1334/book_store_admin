@@ -36,10 +36,11 @@ export async function GET(
               select: {
                 pages: { where: { deletedAt: null } },
                 texts: { where: { deletedAt: null } },
-                audios: true,
+                audios: { where: { deletedAt: null } },
               },
             },
             audios: {
+              where: { deletedAt: null },
               orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
               select: {
                 id: true,

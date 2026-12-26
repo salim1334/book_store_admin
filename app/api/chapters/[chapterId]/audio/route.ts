@@ -3,6 +3,7 @@ import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
 import { uploadAudio } from '@/lib/file-upload';
 import { deleteUploadedAsset, mediaAssetCreateData } from '@/lib/media-assets';
+import { markChapterContentChanged } from '@/lib/chapter-content-revision';
 
 export async function POST(
   request: NextRequest,
@@ -22,6 +23,7 @@ export async function POST(
       include: {
         book: true,
         audios: {
+          where: { deletedAt: null },
           orderBy: { createdAt: 'desc' },
           take: 1,
         },
@@ -140,6 +142,7 @@ export async function DELETE(
       include: {
         book: true,
         audios: {
+          where: { deletedAt: null },
           orderBy: { createdAt: 'desc' },
           take: 1,
         },
@@ -163,25 +166,14 @@ export async function DELETE(
 
     const audio = chapter.audios[0];
 
-    // Delete audio from database
-    await prisma.chapterAudio.delete({
+    // Keep the narration and its uploaded file available for Archive restore.
+    await prisma.chapterAudio.update({
       where: { id: audio.id },
+      data: { deletedAt: new Date(), version: { increment: 1 } },
     });
+    await markChapterContentChanged(chapterId, chapter.bookId);
 
-    await deleteUploadedAsset(audio.audioPath);
-
-    // Update book version if published
-    if (chapter.book.status === 'PUBLISHED') {
-      await prisma.book.update({
-        where: { id: chapter.bookId },
-        data: {
-          status: 'UNPUBLISHED_CHANGES',
-          version: chapter.book.version + 1,
-        },
-      });
-    }
-
-    return NextResponse.json({ message: 'Audio deleted successfully' });
+    return NextResponse.json({ message: 'Audio narration moved to Archive.' });
   } catch (error) {
     console.error('Error deleting audio:', error);
     return NextResponse.json(

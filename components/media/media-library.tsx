@@ -10,7 +10,6 @@ import {
   Loader2,
   Music2,
   Search,
-  Trash2,
   Upload,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -127,19 +126,6 @@ export function MediaLibrary() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not update this asset.');
       return false;
-    } finally {
-      setPendingAction(null);
-    }
-  };
-
-  const deleteAsset = async (assetId: string) => {
-    setPendingAction(assetId);
-    try {
-      const response = await fetch(`/api/media-assets/${assetId}`, { method: 'DELETE' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not delete this asset.');
-      await loadAssets();
-      return true;
     } finally {
       setPendingAction(null);
     }
@@ -316,26 +302,26 @@ export function MediaLibrary() {
                       onClick={() => void updateAsset(asset.id, { tags: (tagDrafts[asset.id] ?? asset.tags.join(', ')).split(',') })}>
                       Save tags
                     </Button>
-                    <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={pendingAction === asset.id}
-                      onClick={() => void updateAsset(asset.id, { archived: !asset.archivedAt })}>
-                      {asset.archivedAt ? <ArchiveRestore className="h-4 w-4" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}
-                      {asset.archivedAt ? 'Restore' : 'Archive'}
-                    </Button>
-                    <ConfirmDialog
-                      title={`Delete ${asset.fileName}?`}
-                      description="This permanently removes the stored file and its catalog entry."
-                      confirmLabel="Delete asset"
-                      destructive
-                      onConfirm={() => deleteAsset(asset.id)}
-                      trigger={(
-                        <Button type="button" variant="outline" size="sm" className="min-h-11 text-destructive hover:text-destructive"
-                          disabled={asset.usageCount > 0 || pendingAction === asset.id}
-                          aria-label={asset.usageCount > 0 ? `${asset.fileName} is in use` : `Delete ${asset.fileName}`}>
-                          {pendingAction === asset.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />}
-                          Delete
-                        </Button>
-                      )}
-                    />
+                    {asset.archivedAt ? (
+                      <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={pendingAction === asset.id}
+                        onClick={() => void updateAsset(asset.id, { archived: false })}>
+                        <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
+                        Restore
+                      </Button>
+                    ) : (
+                      <ConfirmDialog
+                        title={`Move ${asset.fileName} to Archive?`}
+                        description="The file will leave the active Media Library. You can restore it or permanently delete it from Archive."
+                        confirmLabel="Move to Archive"
+                        onConfirm={() => updateAsset(asset.id, { archived: true })}
+                        trigger={(
+                          <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={pendingAction === asset.id}>
+                            <Archive className="h-4 w-4" aria-hidden="true" />
+                            Archive
+                          </Button>
+                        )}
+                      />
+                    )}
                   </div>
                 </div>
               </div>

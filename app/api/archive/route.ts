@@ -3,7 +3,7 @@ import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
 import { publicAssetUrl } from '@/lib/storage/s3';
 
-const archiveTypes = ['books', 'chapters', 'image-pages', 'text-pages', 'media'] as const;
+const archiveTypes = ['books', 'chapters', 'image-pages', 'text-pages', 'audio-narrations', 'media'] as const;
 type ArchiveType = (typeof archiveTypes)[number];
 const pageSize = 30;
 
@@ -149,6 +149,34 @@ async function readArchive(
     };
   }
 
+  if (type === 'audio-narrations') {
+    const where = {
+      deletedAt: { not: null },
+      chapter: { deletedAt: null, book: { deletedAt: null, ...authorScope } },
+    };
+    const [total, rows] = await prisma.$transaction([
+      prisma.chapterAudio.count({ where }),
+      prisma.chapterAudio.findMany({
+        where,
+        orderBy: [{ deletedAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take: pageSize,
+        include: { chapter: { select: { title: true, book: { select: { title: true, author: { select: { name: true } } } } } } },
+      }),
+    ]);
+    return {
+      total,
+      items: rows.map((audio) => ({
+        id: audio.id,
+        kind: 'chapter-audio' as const,
+        name: 'Audio narration',
+        detail: `${audio.chapter.book.title} · ${audio.chapter.title}`,
+        deletedAt: audio.deletedAt,
+        ownerName: audio.chapter.book.author.name,
+      })),
+    };
+  }
+
   const where = { ...ownerScope, archivedAt: { not: null } };
   const [total, rows] = await prisma.$transaction([
     prisma.mediaAsset.count({ where }),
@@ -157,7 +185,11 @@ async function readArchive(
       orderBy: [{ archivedAt: 'desc' }, { id: 'desc' }],
       skip,
       take: pageSize,
-      include: { owner: { select: { name: true } } },
+      include: {
+        owner: { select: { name: true } },
+        // Include archived references too so their files remain recoverable.
+        _count: { select: { coverBooks: true, pdfBooks: true, textAssets: true, chapterPages: true, chapterAudios: true, bookAudioParts: true } },
+      },
     }),
   ]);
   return {
@@ -170,6 +202,7 @@ async function readArchive(
       deletedAt: asset.archivedAt,
       ownerName: asset.owner.name,
       publicUrl: publicAssetUrl(asset.objectKey),
+      usageCount: Object.values(asset._count).reduce((sum, count) => sum + count, 0),
     })),
   };
 }

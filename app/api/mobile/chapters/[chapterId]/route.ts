@@ -22,6 +22,7 @@ export async function GET(
         pages: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
         texts: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
         audios: {
+          where: { deletedAt: null },
           select: {
             id: true,
             chapterId: true,

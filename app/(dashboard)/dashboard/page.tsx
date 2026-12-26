@@ -146,7 +146,7 @@ async function getDraftPublishBlockers(userId: string, role: string) {
             orderBy: { orderIndex: 'asc' },
             select: { content: true, documentJson: true, audioStartTime: true, audioEndTime: true },
           },
-          audios: { select: { audioPath: true } },
+          audios: { where: { deletedAt: null }, select: { audioPath: true } },
         },
       },
     },

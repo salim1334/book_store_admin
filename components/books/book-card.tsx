@@ -55,8 +55,11 @@ export function BookCard({ book }: { book: any }) {
             <BookOpen className="h-16 w-16 text-muted-foreground" />
           </div>
         )}
-        <div className="absolute top-3 right-3">
+        <div className="absolute top-3 right-3 flex max-w-[calc(100%-1.5rem)] flex-col items-end gap-2">
           <Badge className={statusBadge.className}>{statusBadge.label}</Badge>
+          <Badge variant={book.isComplete ? 'secondary' : 'outline'} className="bg-background/90">
+            {book.isComplete ? 'Finished' : 'Unfinished'}
+          </Badge>
         </div>
       </div>
       <CardHeader>
@@ -106,13 +109,13 @@ export function BookCard({ book }: { book: any }) {
               </Button>
             </Link>
             <ConfirmDialog
-              title={`Delete "${book.title}"?`}
+              title={`Move "${book.title}" to Archive?`}
               description="The book will move to Archive. Restore it any time from the Archive page."
               confirmLabel="Move to Archive"
               destructive
               onConfirm={handleDelete}
               trigger={(
-                <Button variant="outline" size="sm" className="h-11 min-w-11 text-destructive hover:text-destructive" aria-label={`Delete ${book.title}`}>
+                <Button variant="outline" size="sm" className="h-11 min-w-11 text-destructive hover:text-destructive" aria-label={`Move ${book.title} to Archive`}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               )}

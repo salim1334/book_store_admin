@@ -40,25 +40,27 @@ export async function POST(request: NextRequest) {
     // Get the next order index
     const nextOrderIndex = book.chapters.length > 0 ? book.chapters[0].orderIndex + 1 : 0;
 
-    const chapter = await prisma.chapter.create({
-      data: {
-        title,
-        bookId,
-        authorId: session.user.id,
-        orderIndex: nextOrderIndex,
-      },
-    });
-
-    // Update book version if published
-    if (book.status === 'PUBLISHED') {
-      await prisma.book.update({
-        where: { id: bookId },
+    const chapter = await prisma.$transaction(async (tx) => {
+      const createdChapter = await tx.chapter.create({
         data: {
-          status: 'UNPUBLISHED_CHANGES',
-          version: book.version + 1,
+          title,
+          bookId,
+          authorId: session.user.id,
+          orderIndex: nextOrderIndex,
         },
       });
-    }
+      await tx.book.update({
+        where: { id: bookId },
+        data: {
+          isComplete: false,
+          ...(book.status === 'PUBLISHED' ? {
+            status: 'UNPUBLISHED_CHANGES',
+            version: { increment: 1 },
+          } : {}),
+        },
+      });
+      return createdChapter;
+    });
 
     return NextResponse.json(chapter, { status: 201 });
   } catch (error) {

@@ -36,7 +36,7 @@ export async function GET(
               select: {
                 pages: { where: { deletedAt: null } },
                 texts: { where: { deletedAt: null } },
-                audios: true,
+                audios: { where: { deletedAt: null } },
               },
             },
           },
@@ -123,7 +123,7 @@ export async function PATCH(
             include: {
               pages: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
               texts: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
-              audios: true,
+              audios: { where: { deletedAt: null } },
             },
           },
         },
@@ -183,7 +183,7 @@ export async function PATCH(
               select: {
                 pages: { where: { deletedAt: null } },
                 texts: { where: { deletedAt: null } },
-                audios: true,
+                audios: { where: { deletedAt: null } },
               },
             },
           },

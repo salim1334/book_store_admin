@@ -664,7 +664,7 @@ export function PageManager({
                               {editingPageId !== page.id && <Button className="min-h-11" type="button" variant="outline" size="sm"
                                 onClick={() => startEditing(page)}>Edit</Button>}
                               <ConfirmDialog
-                                title={`Delete page ${index + 1}?`}
+                                title={`Move page ${index + 1} to Archive?`}
                                 description="This moves the page to Archive. You can restore it later."
                                 confirmLabel="Move to Archive"
                                 destructive
@@ -675,7 +675,7 @@ export function PageManager({
                                     size="sm"
                                     disabled={loading === page.id || Boolean(editingPageId)}
                                     className="min-h-11 min-w-11 text-destructive hover:text-destructive"
-                                    aria-label={`Delete page ${index + 1}`}
+                                    aria-label={`Move page ${index + 1} to Archive`}
                                   >
                                     {loading === page.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                                   </Button>
@@ -935,7 +935,7 @@ export function PageManager({
                               className="sr-only"
                             />
                           <ConfirmDialog
-                            title={`Delete page ${index + 1}?`}
+                            title={`Move page ${index + 1} to Archive?`}
                             description="This moves the page to Archive. You can restore it later."
                             confirmLabel="Move to Archive"
                             destructive
@@ -946,7 +946,7 @@ export function PageManager({
                                 size="sm"
                                 className="h-11 min-w-11 bg-background text-destructive hover:text-destructive"
                                 disabled={loading === page.id}
-                                aria-label={`Delete page ${index + 1}`}
+                                aria-label={`Move page ${index + 1} to Archive`}
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>

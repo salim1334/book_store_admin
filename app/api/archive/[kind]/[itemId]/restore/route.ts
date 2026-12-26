@@ -3,7 +3,7 @@ import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
 import { markChapterContentChanged } from '@/lib/chapter-content-revision';
 
-type ArchiveKind = 'book' | 'chapter' | 'image-page' | 'text-page';
+type ArchiveKind = 'book' | 'chapter' | 'image-page' | 'text-page' | 'chapter-audio';
 
 export async function POST(
   _request: Request,
@@ -14,7 +14,7 @@ export async function POST(
     if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { kind, itemId } = await params;
-    if (!['book', 'chapter', 'image-page', 'text-page'].includes(kind)) {
+    if (!['book', 'chapter', 'image-page', 'text-page', 'chapter-audio'].includes(kind)) {
       return NextResponse.json({ error: 'Unsupported archive item.' }, { status: 400 });
     }
 
@@ -43,6 +43,7 @@ export async function POST(
           data: { orderIndex: { increment: 1 }, version: { increment: 1 } },
         });
         await tx.chapter.update({ where: { id: itemId }, data: { deletedAt: null } });
+        await tx.book.update({ where: { id: chapter.bookId }, data: { isComplete: false } });
       });
       await markChapterContentChanged(chapter.id, chapter.bookId);
       return NextResponse.json({ restored: true });
@@ -63,6 +64,21 @@ export async function POST(
         await tx.chapterPage.update({ where: { id: itemId }, data: { deletedAt: null, version: { increment: 1 } } });
       });
       await markChapterContentChanged(page.chapterId, page.chapter.bookId);
+      return NextResponse.json({ restored: true });
+    }
+
+    if (archiveKind === 'chapter-audio') {
+      const audio = await prisma.chapterAudio.findUnique({
+        where: { id: itemId },
+        include: { chapter: { include: { book: true } } },
+      });
+      if (!audio || !audio.deletedAt) return NextResponse.json({ error: 'Archived audio not found.' }, { status: 404 });
+      if (!isSuperAdmin && audio.chapter.book.authorId !== userId) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      if (audio.chapter.deletedAt || audio.chapter.book.deletedAt) {
+        return NextResponse.json({ error: 'Restore the parent book and chapter before restoring this audio.' }, { status: 409 });
+      }
+      await prisma.chapterAudio.update({ where: { id: itemId }, data: { deletedAt: null, version: { increment: 1 } } });
+      await markChapterContentChanged(audio.chapterId, audio.chapter.bookId);
       return NextResponse.json({ restored: true });
     }
 

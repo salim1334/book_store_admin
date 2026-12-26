@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, type ChangeEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -45,9 +45,7 @@ export function AudioUploader({
 }: AudioUploaderProps) {
   const [loading, setLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [currentAudioPath, setCurrentAudioPath] = useState<string | null>(
-    audioPath || null,
-  );
+  const currentAudioPath = audioPath || null;
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(
     null,
   );
@@ -70,12 +68,7 @@ export function AudioUploader({
     setUploadError(null);
   };
 
-  // Sync local state when parent updates the audioPath prop
-  useEffect(() => {
-    setCurrentAudioPath(audioPath || null);
-  }, [audioPath]);
-
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -120,13 +113,12 @@ export function AudioUploader({
         onProgress: setUploadProgress,
       });
 
-      setCurrentAudioPath(data.audioPath);
       onUpdate({ audioPath: data.audioPath });
       toast.success('Audio uploaded successfully.');
       clearUploadFeedback();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error uploading audio:', error);
-      const message = error?.message || 'Failed to upload audio';
+      const message = error instanceof Error ? error.message : 'Failed to upload audio';
       setUploadError({
         message,
         guideHref: '/dashboard/guide#preparing-audio',
@@ -149,7 +141,6 @@ export function AudioUploader({
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not use this audio.');
-      setCurrentAudioPath(data.audioPath);
       onUpdate({ audioPath: data.audioPath });
       toast.success('Audio selected from your library.');
     } catch (error) {
@@ -167,9 +158,8 @@ export function AudioUploader({
     try {
       const response = await fetch(`/api/chapters/${chapterId}/audio`, { method: 'DELETE' });
       if (response.ok) {
-        setCurrentAudioPath(null);
         onUpdate({ audioPath: null });
-        toast.success('Audio deleted successfully.');
+        toast.success('Audio narration moved to Archive.');
         return;
       }
       const error = await response.json();
@@ -322,15 +312,15 @@ export function AudioUploader({
                     className="sr-only"
                 />
                 <ConfirmDialog
-                  title="Delete audio narration?"
-                  description="This removes the narration from this chapter. You can upload another file later."
-                  confirmLabel="Delete audio"
+                  title="Move audio narration to Archive?"
+                  description="The narration will be removed from this chapter. You can restore it from Archive later."
+                  confirmLabel="Move to Archive"
                   destructive
                   onConfirm={handleDelete}
                   trigger={(
-                    <Button variant="outline" size="sm" className="min-h-11 text-destructive hover:text-destructive" aria-label="Delete audio narration">
+                    <Button variant="outline" size="sm" className="min-h-11 text-destructive hover:text-destructive" aria-label="Move audio narration to Archive">
                       <Trash2 className="h-4 w-4" />
-                      Delete
+                      Move to Archive
                     </Button>
                   )}
                 />

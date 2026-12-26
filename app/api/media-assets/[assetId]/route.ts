@@ -60,6 +60,9 @@ export async function DELETE(
     const { assetId } = await params;
     const result = await authorizedAsset(assetId);
     if (result.response) return result.response;
+    if (!result.asset.archivedAt) {
+      return NextResponse.json({ error: 'Move this file to Archive before deleting it permanently.' }, { status: 409 });
+    }
     const usageCount = await mediaAssetUsageCount(assetId);
     if (usageCount && usageCount > 0) {
       return NextResponse.json({
