@@ -82,7 +82,7 @@ export function GlobalSearch() {
       <Input
         type="text"
         placeholder="Search books, chapters..."
-        className="pl-10 pr-10 rounded-sm bg-transparent! border-gray-500! focus:border-primary"
+        className="pl-10 pr-10 rounded-sm bg-transparent! border-input! focus:border-primary"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onFocus={() => query.length > 1 && setIsOpen(true)}
@@ -106,7 +106,7 @@ export function GlobalSearch() {
 
       {/* Results dropdown – solid background */}
       {isOpen && results.length > 0 && (
-        <div className="absolute top-full mt-2 w-full bg-white border rounded-md shadow-lg z-20 max-h-80 overflow-y-auto">
+        <div className="absolute top-full mt-2 w-full bg-card border rounded-md shadow-lg z-20 max-h-80 overflow-y-auto">
           <ul>
             {results.map((result) => (
               <li key={`${result.type}-${result.id}`}>
@@ -135,7 +135,7 @@ export function GlobalSearch() {
       )}
 
       {isOpen && results.length === 0 && query.length > 1 && !loading && (
-        <div className="absolute top-full mt-2 w-full bg-white border rounded-md shadow-lg z-20 p-4 text-center text-sm text-muted-foreground">
+        <div className="absolute top-full mt-2 w-full bg-card border rounded-md shadow-lg z-20 p-4 text-center text-sm text-muted-foreground">
           <p className="flex items-center justify-center gap-1">
             No results found for
             <span className="truncate max-w-[200px] inline-block align-bottom">

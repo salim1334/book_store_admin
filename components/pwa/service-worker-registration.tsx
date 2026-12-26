@@ -57,7 +57,7 @@ export function ServiceWorkerRegistration() {
             </button>
             <button
               onClick={handleInstall}
-              className="bg-white text-primary text-xs font-semibold px-3 py-1.5 rounded"
+              className="bg-card text-primary text-xs font-semibold px-3 py-1.5 rounded"
             >
               Install
             </button>
@@ -67,7 +67,7 @@ export function ServiceWorkerRegistration() {
 
       {offline && (
         <div
-          className="fixed bottom-0 inset-x-0 z-50 bg-amber-50 border-t border-amber-200 px-4 py-2 text-center text-sm text-amber-800 flex items-center justify-center gap-2"
+          className="fixed bottom-0 inset-x-0 z-50 bg-amber-50 border-t border-amber-200 px-4 py-2 text-center text-sm text-amber-800 flex items-center justify-center gap-2 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
           <WifiOff className="h-4 w-4" />

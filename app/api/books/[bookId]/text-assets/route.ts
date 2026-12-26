@@ -1,10 +1,10 @@
 import { randomUUID } from 'crypto';
-import { mkdir, unlink, writeFile } from 'fs/promises';
 import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
-import { assetFilePath, textAssetDirectory } from '@/lib/rich-text/assets';
+import { deleteUploadedAsset, mediaAssetCreateData } from '@/lib/media-assets';
+import { putAssetObject } from '@/lib/storage/s3';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ bookId: string }> }) {
   const session = await auth();
@@ -28,14 +28,34 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const metadata = await image.metadata();
     if (!['jpeg', 'png', 'webp'].includes(metadata.format ?? ''))
       return NextResponse.json({ error: 'Use JPEG, PNG or WebP.' }, { status: 400 });
-    const output = await image.rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+    const { data: output, info: outputInfo } = await image.rotate()
+      .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 82 })
+      .toBuffer({ resolveWithObject: true });
     fileName = randomUUID() + '.webp';
-    await mkdir(textAssetDirectory(), { recursive: true });
-    await writeFile(assetFilePath(fileName), output, { flag: 'wx' });
-    const asset = await prisma.textAsset.create({ data: { bookId, fileName } });
+    const objectKey = `text-assets/${fileName}`;
+    await putAssetObject(objectKey, output, 'image/webp');
+    const asset = await prisma.$transaction(async (tx) => {
+      const mediaAsset = await tx.mediaAsset.create({
+        data: mediaAssetCreateData({
+          ownerId: book.authorId,
+          filePath: objectKey,
+          type: 'IMAGE',
+          fileName: file.name,
+          mimeType: 'image/webp',
+          fileSizeBytes: output.length,
+          width: outputInfo.width,
+          height: outputInfo.height,
+        }),
+        select: { id: true },
+      });
+      return tx.textAsset.create({
+        data: { bookId, fileName: fileName!, mediaAssetId: mediaAsset.id },
+      });
+    });
     return NextResponse.json({ src: '/api/text-assets/' + asset.id }, { status: 201 });
   } catch (error) {
-    if (fileName) await unlink(assetFilePath(fileName)).catch(() => {});
+    if (fileName) await deleteUploadedAsset(`text-assets/${fileName}`).catch(() => false);
     console.error('Text asset upload failed', error);
     return NextResponse.json({ error: 'Could not upload this image.' }, { status: 400 });
   }

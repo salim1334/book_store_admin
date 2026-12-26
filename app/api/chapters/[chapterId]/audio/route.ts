@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
-import { uploadAudio, deleteFile } from '@/lib/file-upload';
+import { uploadAudio } from '@/lib/file-upload';
+import { deleteUploadedAsset, mediaAssetCreateData } from '@/lib/media-assets';
 
 export async function POST(
   request: NextRequest,
@@ -27,7 +28,7 @@ export async function POST(
       },
     });
 
-    if (!chapter || chapter.deletedAt) {
+    if (!chapter || chapter.deletedAt || chapter.book.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
 
@@ -60,54 +61,58 @@ export async function POST(
       return NextResponse.json({ error: uploadResult.error }, { status: 400 });
     }
 
-    // If audio already exists, delete old file and update
-    if (chapter.audios.length > 0) {
-      const existingAudio = chapter.audios[0];
-      await deleteFile(existingAudio.audioPath);
-
-      const updatedAudio = await prisma.chapterAudio.update({
-        where: { id: existingAudio.id },
-        data: {
-          audioPath: uploadResult.filePath!,
-          version: existingAudio.version + 1,
-        },
-      });
-
-      // Update book version if published
-      if (chapter.book.status === 'PUBLISHED') {
-        await prisma.book.update({
-          where: { id: chapter.bookId },
-          data: {
-            status: 'UNPUBLISHED_CHANGES',
-            version: chapter.book.version + 1,
-          },
+    const existingAudio = chapter.audios[0];
+    let audio;
+    try {
+      audio = await prisma.$transaction(async (tx) => {
+        const asset = await tx.mediaAsset.create({
+          data: mediaAssetCreateData({
+            ownerId: chapter.book.authorId,
+            filePath: uploadResult.filePath!,
+            type: 'AUDIO',
+            fileName: uploadResult.fileName ?? file.name,
+            mimeType: uploadResult.mimeType ?? file.type,
+            fileSizeBytes: uploadResult.fileSizeBytes ?? file.size,
+          }),
+          select: { id: true },
         });
-      }
+        const savedAudio = existingAudio
+          ? await tx.chapterAudio.update({
+              where: { id: existingAudio.id },
+              data: {
+                audioPath: uploadResult.filePath!,
+                mediaAssetId: asset.id,
+                version: existingAudio.version + 1,
+              },
+            })
+          : await tx.chapterAudio.create({
+              data: {
+                chapterId,
+                authorId: session.user.id,
+                audioPath: uploadResult.filePath!,
+                mediaAssetId: asset.id,
+              },
+            });
 
-      return NextResponse.json(updatedAudio);
-    }
-
-    // Create new audio
-    const audio = await prisma.chapterAudio.create({
-      data: {
-        chapterId: chapterId,
-        authorId: session.user.id,
-        audioPath: uploadResult.filePath!,
-      },
-    });
-
-    // Update book version if published
-    if (chapter.book.status === 'PUBLISHED') {
-      await prisma.book.update({
-        where: { id: chapter.bookId },
-        data: {
-          status: 'UNPUBLISHED_CHANGES',
-          version: chapter.book.version + 1,
-        },
+        if (chapter.book.status === 'PUBLISHED') {
+          await tx.book.update({
+            where: { id: chapter.bookId },
+            data: {
+              status: 'UNPUBLISHED_CHANGES',
+              version: chapter.book.version + 1,
+            },
+          });
+        }
+        return savedAudio;
       });
+    } catch (error) {
+      await deleteUploadedAsset(uploadResult.filePath!);
+      throw error;
     }
 
-    return NextResponse.json(audio, { status: 201 });
+    if (existingAudio) await deleteUploadedAsset(existingAudio.audioPath);
+
+    return NextResponse.json(audio, { status: existingAudio ? 200 : 201 });
   } catch (error) {
     console.error('Error uploading audio:', error);
     return NextResponse.json(
@@ -141,7 +146,7 @@ export async function DELETE(
       },
     });
 
-    if (!chapter || chapter.deletedAt) {
+    if (!chapter || chapter.deletedAt || chapter.book.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
 
@@ -158,13 +163,12 @@ export async function DELETE(
 
     const audio = chapter.audios[0];
 
-    // Delete audio file
-    await deleteFile(audio.audioPath);
-
     // Delete audio from database
     await prisma.chapterAudio.delete({
       where: { id: audio.id },
     });
+
+    await deleteUploadedAsset(audio.audioPath);
 
     // Update book version if published
     if (chapter.book.status === 'PUBLISHED') {

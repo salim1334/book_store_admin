@@ -21,16 +21,17 @@ async function getBook(bookId: string, userId: string, userRole: string) {
         orderBy: { orderIndex: 'asc' },
         include: {
           pages: {
+            where: { deletedAt: null },
             orderBy: { orderIndex: 'asc' },
           },
-          texts: true,
+          texts: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
           audios: true,
         },
       },
     },
   });
 
-  if (!book) {
+  if (!book || book.deletedAt) {
     return null;
   }
 
@@ -56,7 +57,7 @@ export default async function BookEditPage({
 
   const book = await getBook(bookId, session.user.id, session.user.role);
 
-  if (!book) {
+  if (!book || book.deletedAt) {
     redirect('/dashboard/books');
   }
 

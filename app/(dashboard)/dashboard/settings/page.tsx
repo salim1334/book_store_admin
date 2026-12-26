@@ -14,7 +14,7 @@ export default async function SettingsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-        <p className="text-gray-500 mt-1">
+        <p className="mt-1 text-muted-foreground">
           Manage your account settings and preferences
         </p>
       </div>
@@ -28,21 +28,23 @@ export default async function SettingsPage() {
               Your account details
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <label className="text-sm font-medium text-gray-700">Name</label>
-              <p className="text-sm text-gray-900 mt-1">{session.user.name}</p>
-            </div>
-            <div>
-              <label className="text-sm font-medium text-gray-700">Email</label>
-              <p className="text-sm text-gray-900 mt-1">{session.user.email}</p>
-            </div>
-            <div>
-              <label className="text-sm font-medium text-gray-700">Role</label>
-              <p className="text-sm text-gray-900 mt-1">
-                {session.user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Author'}
-              </p>
-            </div>
+          <CardContent>
+            <dl className="space-y-4">
+              <div>
+                <dt className="text-sm font-medium text-muted-foreground">Name</dt>
+                <dd className="mt-1 break-words text-sm">{session.user.name}</dd>
+              </div>
+              <div>
+                <dt className="text-sm font-medium text-muted-foreground">Email</dt>
+                <dd className="mt-1 break-all text-sm">{session.user.email}</dd>
+              </div>
+              <div>
+                <dt className="text-sm font-medium text-muted-foreground">Role</dt>
+                <dd className="mt-1 text-sm">
+                  {session.user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Author'}
+                </dd>
+              </div>
+            </dl>
           </CardContent>
         </Card>
 
@@ -63,9 +65,9 @@ export default async function SettingsPage() {
 
         {/* Authors cannot change password - must contact admin */}
         {session.user.role === 'AUTHOR' && (
-          <Card className="border-blue-200 bg-blue-50">
+          <Card className="border-primary/20 bg-primary/5">
             <CardContent className="pt-6">
-              <p className="text-sm text-blue-900">
+              <p className="text-sm text-foreground">
                 To change your password, please contact your administrator.
               </p>
             </CardContent>

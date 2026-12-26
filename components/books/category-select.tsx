@@ -50,7 +50,7 @@ export function CategorySelect({ value, onChange, disabled = false }: {
         {item.nameEn} · {item.nameAm} · {item.nameAr}
       </option>)}
     </select>
-    {error ? <p role="alert" className="text-sm text-red-600">Could not load categories.{' '}
+    {error ? <p role="alert" className="text-sm text-destructive">Could not load categories.{' '}
       <button type="button" className="underline" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
     </p> : <p className="text-sm text-muted-foreground">
       {loading ? 'Loading categories…' : query && matches.length === 0

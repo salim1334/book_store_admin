@@ -17,8 +17,12 @@ import {
 import { PageManager } from './page-manager';
 import { AudioUploader } from './audio-uploader';
 import { toast } from 'sonner';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormMessage } from '@/components/ui/form-message';
+import { LoadingState } from '@/components/ui/loading-state';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import {
-  ArrowLeft,
   Save,
   Trash2,
   Loader2,
@@ -143,38 +147,26 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
   }, [chapter, title, validateChapter, router]);
 
   // Delete handler
-  const handleDelete = useCallback(() => {
-    toast.error('Are you sure you want to delete this chapter?', {
-      description:
-        'This will also delete all pages and audio. This action cannot be undone.',
-      action: {
-        label: 'Delete',
-        onClick: async () => {
-          setDeleting(true);
-          try {
-            const response = await fetch(`/api/chapters/${chapter.id}`, {
-              method: 'DELETE',
-            });
-            if (response.ok) {
-              router.push(`/dashboard/books/${chapter.bookId}`);
-              toast.success('Chapter deleted successfully!');
-            } else {
-              const error = await response.json();
-              toast.error(error.error || 'Failed to delete chapter');
-            }
-          } catch (error) {
-            console.error('Error deleting chapter:', error);
-            toast.error('An error occurred during deletion');
-          } finally {
-            setDeleting(false);
-          }
-        },
-      },
-      cancel: {
-        label: 'Cancel',
-        onClick: () => {}, // Does nothing, just dismisses the toast
-      },
-    });
+  const handleDelete = useCallback(async () => {
+    if (!chapter) return false;
+    setDeleting(true);
+    try {
+      const response = await fetch(`/api/chapters/${chapter.id}`, { method: 'DELETE' });
+      if (response.ok) {
+        router.push(`/dashboard/books/${chapter.bookId}`);
+        toast.success('Chapter moved to Archive.');
+        return true;
+      }
+      const error = await response.json();
+      toast.error(error.error || 'Failed to delete chapter');
+      return false;
+    } catch (error) {
+      console.error('Error deleting chapter:', error);
+      toast.error('An error occurred during deletion');
+      return false;
+    } finally {
+      setDeleting(false);
+    }
   }, [chapter, router]);
 
   // ---- REFRESH HANDLER: updates local state with data from children ----
@@ -219,19 +211,17 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
   // Loading state
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-500" />
-      </div>
+      <LoadingState label="Loading chapter..." className="min-h-64" />
     );
   }
 
   // Error state
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center h-64 text-red-600">
+      <div className="flex min-h-64 flex-col items-center justify-center gap-3">
         <AlertCircle className="h-8 w-8 mb-2" />
-        <p>Error loading chapter: {error}</p>
-        <Button onClick={() => fetchChapterData()} className="mt-4">
+        <FormMessage>Error loading chapter: {error}</FormMessage>
+        <Button className="min-h-11" onClick={() => fetchChapterData()}>
           Try again
         </Button>
       </div>
@@ -241,12 +231,11 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
   // If no chapter (e.g., deleted or not found)
   if (!chapter) {
     return (
-      <div className="flex flex-col items-center justify-center h-64 text-gray-600">
-        <p>Chapter not found</p>
-        <Button onClick={() => router.back()} className="mt-4">
-          Go back
-        </Button>
-      </div>
+      <EmptyState
+        title="Chapter not found"
+        description="This chapter may have been deleted or is no longer available."
+        action={<Button className="min-h-11" onClick={() => router.back()}>Go back</Button>}
+      />
     );
   }
 
@@ -257,30 +246,28 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
   return (
     <div className="space-y-6">
       {/* Header */}
+      <Breadcrumbs items={[
+        { label: 'My Books', href: '/dashboard/books' },
+        { label: chapter.book.title, href: `/dashboard/books/${chapter.bookId}` },
+        { label: chapter.title },
+      ]} />
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <Link href={`/dashboard/books/${chapter.bookId}`}>
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-          </Link>
-          <div className="min-w-0">
+        <div className="min-w-0">
             <h1 className="text-2xl md:text-3xl font-bold tracking-tight truncate">
               {chapter.title}
             </h1>
-            <p className="text-gray-500 mt-1 truncate">
+            <p className="mt-1 truncate text-muted-foreground">
               {chapter.book.title} • {chapter.book.type} Book
             </p>
-          </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3">
           {lastSaved && (
-            <div className="flex items-center gap-2 text-sm text-gray-500">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <CheckCircle2 className="h-4 w-4 text-green-600" />
               Saved {lastSaved.toLocaleTimeString()}
             </div>
           )}
-          <Button onClick={handleSave} disabled={saving || editingText || (chapter.book.type !== 'PDF' && pages.length === 0)}>
+          <Button className="min-h-11" onClick={handleSave} disabled={saving || editingText || (chapter.book.type !== 'PDF' && pages.length === 0)}>
             {saving ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -293,38 +280,24 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
               </>
             )}
           </Button>
-          <Button
-            variant="outline"
-            onClick={handleDelete}
-            disabled={deleting}
-            className="text-red-600 hover:text-red-700"
-          >
-            {deleting ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Deleting...
-              </>
-            ) : (
-              <>
-                <Trash2 className="mr-2 h-4 w-4" />
+          <ConfirmDialog
+            title={`Delete "${chapter.title}"?`}
+            description="This moves the chapter and its content to Archive. You can restore it later."
+            confirmLabel="Move to Archive"
+            destructive
+            onConfirm={handleDelete}
+            trigger={(
+              <Button variant="outline" className="min-h-11 text-destructive hover:text-destructive" disabled={deleting}>
+                <Trash2 className="h-4 w-4" />
                 Delete
-              </>
+              </Button>
             )}
-          </Button>
+          />
         </div>
       </div>
 
       {/* Validation Error */}
-      {validationError && (
-        <Card className="border-red-200 bg-red-50">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-red-800">
-              <AlertCircle className="h-5 w-5" />
-              <p className="font-medium">{validationError}</p>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {validationError && <FormMessage>{validationError}</FormMessage>}
 
       {/* Chapter Title */}
       <Card>
@@ -343,7 +316,7 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
               onChange={(e) => setTitle(e.target.value)}
               placeholder={chapter.book.type === 'PDF' ? 'e.g., Part 1: Introduction' : 'e.g., Chapter 1: The Beginning'}
             />
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-muted-foreground">
               {chapter.book.type === 'PDF' ? 'Use a descriptive title for the recording' : 'Give your chapter a clear, descriptive title'}
             </p>
           </div>
@@ -379,6 +352,8 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
         <CardContent>
           <PageManager
             bookId={chapter.bookId}
+            bookTitle={chapter.book.title}
+            chapterTitle={title}
             bookStatus={chapter.book.status}
             onEditingChange={setEditingText}
             bookType={chapter.book.type === 'IMAGE' ? 'IMAGE' : 'TEXT'}
@@ -399,14 +374,14 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
       />
 
       {/* Help Card */}
-      <Card className="border-blue-200 bg-blue-50">
+      <Card className="border-border bg-accent">
         <CardContent className="pt-6">
-          <h3 className="font-medium text-blue-900 mb-2">
+          <h3 className="font-medium text-accent-foreground mb-2">
             {chapter.book.type === 'PDF' ? 'Recording tips' : 'Tips for creating chapters'}
           </h3>
           {chapter.book.type === 'PDF' ? (
-            <p className="text-sm text-blue-800">Add an optional recording for this part. Timing links are not required. Save to keep the part title.</p>
-          ) : <ul className="text-sm text-blue-800 space-y-1">
+            <p className="text-sm text-accent-foreground">Add an optional recording for this part. Timing links are not required. Save to keep the part title.</p>
+          ) : <ul className="text-sm text-accent-foreground space-y-1">
             <li>• Give your chapter a clear, descriptive title</li>
             <li>
               •{' '}
@@ -425,11 +400,11 @@ export function ChapterEditor({ chapterId }: ChapterEditorProps) {
               • Click **Save Chapter** to persist all changes to the server.
             </li>
           </ul>}
-          {chapter.book.type !== 'PDF' && <div className="mt-3 pt-3 border-t border-blue-200">
-            <h4 className="font-medium text-blue-900 text-sm mb-1">
+          {chapter.book.type !== 'PDF' && <div className="mt-3 pt-3 border-t border-border">
+            <h4 className="font-medium text-accent-foreground text-sm mb-1">
               Compression tips for mobile
             </h4>
-            <ul className="text-xs text-blue-700 space-y-1">
+            <ul className="text-xs text-accent-foreground space-y-1">
               {chapter.book.type === 'IMAGE' && <li>
                 • Images: Resize to 1080×1920 max, export as WebP (quality 80)
                 or JPEG (quality 85). Aim for under 500KB per page.

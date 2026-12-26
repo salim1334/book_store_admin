@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    if (!book) {
+    if (!book || book.deletedAt) {
       return NextResponse.json({ error: 'Book not found' }, { status: 404 });
     }
 

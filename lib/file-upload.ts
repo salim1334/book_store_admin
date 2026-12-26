@@ -1,7 +1,8 @@
-import { writeFile, mkdir, unlink, rename } from 'fs/promises';
+import { unlink } from 'fs/promises';
 import { randomUUID } from 'crypto';
 import { existsSync } from 'fs';
 import path from 'path';
+import { assetObjectKey, deleteAssetObject, publicAssetUrl, putAssetObject } from './storage/s3';
 
 import {
   MAX_AUDIO_SIZE_BYTES,
@@ -21,12 +22,15 @@ export const MAX_AUDIO_SIZE = MAX_AUDIO_SIZE_BYTES;
 export interface UploadResult {
   success: boolean;
   filePath?: string;
+  fileName?: string;
+  mimeType?: string;
+  fileSizeBytes?: number;
   error?: string;
 }
 
 export const MAX_PDF_SIZE_BYTES = 100 * 1024 * 1024;
 
-/** Save a full-book PDF at its stable public path. */
+/** Store a full-book PDF under a unique key so CDN caches never serve an older replacement. */
 export async function uploadPdf(file: File, bookId: string): Promise<UploadResult> {
   if (!/^[a-zA-Z0-9_-]+$/.test(bookId)) {
     return { success: false, error: 'Invalid book ID.' };
@@ -38,17 +42,19 @@ export async function uploadPdf(file: File, bookId: string): Promise<UploadResul
   if (header.toString('ascii') !== '%PDF-') {
     return { success: false, error: 'The uploaded file is not a PDF.' };
   }
-  const directory = path.join(process.cwd(), 'public', 'uploads', 'books', bookId);
-  const temporary = path.join(directory, `book-${randomUUID()}.tmp`);
   try {
-    await mkdir(directory, { recursive: true });
-    await writeFile(temporary, Buffer.from(await file.arrayBuffer()), { flag: 'wx' });
-    await rename(temporary, path.join(directory, 'book.pdf'));
-    return { success: true, filePath: `/uploads/books/${bookId}/book.pdf` };
+    const key = `uploads/books/${bookId}/book-${randomUUID()}.pdf`;
+    await putAssetObject(key, Buffer.from(await file.arrayBuffer()), 'application/pdf');
+    return {
+      success: true,
+      filePath: publicAssetUrl(key),
+      fileName: file.name,
+      mimeType: 'application/pdf',
+      fileSizeBytes: file.size,
+    };
   } catch (error) {
-    await unlink(temporary).catch(() => {});
     console.error('Error uploading PDF:', error);
-    return { success: false, error: 'Failed to save the PDF.' };
+    return { success: false, error: 'Failed to upload the PDF to cloud storage.' };
   }
 }
 
@@ -126,6 +132,10 @@ export async function uploadImage(
   options: UploadImageOptions = {},
 ): Promise<UploadResult> {
   try {
+    if (!/^[a-zA-Z0-9_-]+$/.test(bookId) || !/^[a-zA-Z0-9_-]+$/.test(identifier)) {
+      return { success: false, error: 'Invalid image destination.' };
+    }
+
     // Validate file type
     if (!isSupportedImageType(file.type)) {
       return {
@@ -146,19 +156,6 @@ export async function uploadImage(
       };
     }
 
-    // Create upload directory
-    const uploadDir = path.join(
-      process.cwd(),
-      'public',
-      'uploads',
-      'images',
-      bookId,
-      identifier,
-    );
-    if (!existsSync(uploadDir)) {
-      await mkdir(uploadDir, { recursive: true });
-    }
-
     // Convert File to Buffer
     const bytes = await file.arrayBuffer();
     let buffer = Buffer.from(bytes);
@@ -173,16 +170,15 @@ export async function uploadImage(
       }
     }
 
-    const filePath = path.join(uploadDir, filename);
-
-    // Write file
-    await writeFile(filePath, buffer);
-
-    // Return relative path for database
-    const relativePath = `/uploads/images/${bookId}/${identifier}/${filename}`;
+    const key = `uploads/images/${bookId}/${identifier}/${filename}`;
+    const contentType = filename.endsWith('.webp') ? 'image/webp' : file.type;
+    await putAssetObject(key, buffer, contentType);
     return {
       success: true,
-      filePath: relativePath,
+      filePath: publicAssetUrl(key),
+      fileName: file.name,
+      mimeType: contentType,
+      fileSizeBytes: buffer.length,
     };
   } catch (error) {
     console.error('Error uploading image:', error);
@@ -202,6 +198,10 @@ export async function uploadAudio(
   chapterId: string,
 ): Promise<UploadResult> {
   try {
+    if (!/^[a-zA-Z0-9_-]+$/.test(bookId) || !/^[a-zA-Z0-9_-]+$/.test(chapterId)) {
+      return { success: false, error: 'Invalid audio destination.' };
+    }
+
     // Validate file type
     if (!isSupportedAudioType(file.type)) {
       return {
@@ -222,35 +222,20 @@ export async function uploadAudio(
       };
     }
 
-    // Create upload directory
-    const uploadDir = path.join(
-      process.cwd(),
-      'public',
-      'uploads',
-      'audio',
-      bookId,
-      chapterId,
-    );
-    if (!existsSync(uploadDir)) {
-      await mkdir(uploadDir, { recursive: true });
-    }
-
     // Generate unique filename
     const filename = generateUniqueFilename(file.name);
-    const filePath = path.join(uploadDir, filename);
 
     // Convert File to Buffer
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
-
-    // Write file
-    await writeFile(filePath, buffer);
-
-    // Return relative path for database
-    const relativePath = `/uploads/audio/${bookId}/${chapterId}/${filename}`;
+    const key = `uploads/audio/${bookId}/${chapterId}/${filename}`;
+    await putAssetObject(key, buffer, file.type || 'application/octet-stream');
     return {
       success: true,
-      filePath: relativePath,
+      filePath: publicAssetUrl(key),
+      fileName: file.name,
+      mimeType: file.type || 'application/octet-stream',
+      fileSizeBytes: buffer.length,
     };
   } catch (error) {
     console.error('Error uploading audio:', error);
@@ -262,13 +247,22 @@ export async function uploadAudio(
 }
 
 /**
- * Delete file from filesystem
+ * Delete a cloud asset or a legacy local upload.
  */
 export async function deleteFile(relativePath: string): Promise<boolean> {
   try {
+    if (assetObjectKey(relativePath)) {
+      return await deleteAssetObject(relativePath);
+    }
+
+    // Keep cleanup support for files created before the S3 switch.
+    const normalized = relativePath.replace(/\\/g, '/');
+    if (!/^\/?uploads\/[a-zA-Z0-9_./-]+$/.test(normalized)) return false;
     const filePath = path.join(process.cwd(), 'public', relativePath);
-    if (existsSync(filePath)) {
-      await unlink(filePath);
+    const publicRoot = path.resolve(process.cwd(), 'public');
+    const resolved = path.resolve(filePath);
+    if (resolved.startsWith(`${publicRoot}${path.sep}`) && existsSync(resolved)) {
+      await unlink(resolved);
       return true;
     }
     return false;

@@ -55,7 +55,7 @@ export function CategoryReview({ categoryId }: { categoryId?: string }) {
     <Link className="text-sm underline" href="/dashboard/categories">Back to categories</Link>
     <h1 className="text-3xl font-bold">{categoryId ? 'Review category assignments' : 'Classify unassigned books'}</h1>
     <p className="text-muted-foreground">Assigning a category here updates classification and preserves publication status. Deleted books are included for reference cleanup.</p>
-    {error && <p role="alert" className="text-red-600">{error} <button className="underline" onClick={() => void load()}>Reload</button></p>}
+    {error && <p role="alert" className="text-destructive">{error} <button className="underline" onClick={() => void load()}>Reload</button></p>}
     {!busy && books.length === 0 && <p>No matching books.</p>}
     {books.map((book) => <div key={book.id} className="space-y-2 rounded border p-4">
       <h2 className="font-semibold">{book.title}</h2>

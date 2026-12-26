@@ -209,13 +209,13 @@ Delete audio narration (also removes the audio file from storage).
 
 - **Allowed types:** JPEG, PNG, WebP
 - **Max size:** 10 MB
-- **Storage path:** `/public/uploads/images/{bookId}/{chapterId}/`
+- **S3 object key:** `uploads/images/{bookId}/{chapterId}/{filename}` (served through CloudFront)
 
 ### Audio
 
 - **Allowed types:** MP3, M4A, WAV
 - **Max size:** 50 MB
-- **Storage path:** `/public/uploads/audio/{bookId}/{chapterId}/`
+- **S3 object key:** `uploads/audio/{bookId}/{chapterId}/{filename}` (served through CloudFront)
 
 ### File Naming
 
@@ -391,7 +391,7 @@ and run it with `npx ts-node`.
 
 ### File Storage
 
-- Files are stored in the `public/uploads/` directory
+- New media is stored in the configured S3 bucket and delivered through CloudFront. Legacy local upload paths remain supported during the transition.
 - Organized by type, book ID, and chapter ID
 - Files are automatically cleaned up when pages/audio are deleted
 - Files are served statically via Next.js public directory
@@ -426,7 +426,7 @@ and run it with `npx ts-node`.
 
 ### File upload fails
 
-- Verify upload directory exists and is writable
+- Verify the S3 region and bucket settings, and confirm the admin server's IAM role or credentials can upload objects
 - Check file size limits
 - Verify file type is allowed
 
@@ -437,8 +437,8 @@ and run it with `npx ts-node`.
 
 ### Images not displaying
 
-- Ensure files are in `public/uploads/` directory
-- Check that file paths are stored correctly (starting with `/uploads/`)
+- Check that the stored asset URL uses the configured CloudFront domain
+- Confirm the CloudFront distribution is deployed and its OAC can read from the bucket
 - Verify Next.js is serving static files
 
 ---

@@ -3,6 +3,7 @@ import path from 'path';
 import { type NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { assetFilePath } from '@/lib/rich-text/assets';
+import { headAssetObject } from '@/lib/storage/s3';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,18 +19,29 @@ async function localAssetSize(source: string): Promise<SizeResult> {
         select: { fileName: true },
       });
       if (!asset) return { bytes: 0, complete: false };
-      return { bytes: (await stat(assetFilePath(asset.fileName))).size, complete: true };
+      try {
+        return { bytes: (await stat(assetFilePath(asset.fileName))).size, complete: true };
+      } catch {
+        const bytes = await headAssetObject(`text-assets/${asset.fileName}`);
+        return bytes === null ? { bytes: 0, complete: false } : { bytes, complete: true };
+      }
     }
 
-    // Media uploaded by the dashboard lives under public/uploads. Resolve and
-    // verify the path stays inside that directory before reading file metadata.
-    if (!source.startsWith('/uploads/')) return { bytes: 0, complete: false };
-    const publicRoot = path.resolve(process.cwd(), 'public');
-    const file = path.resolve(publicRoot, `.${source.split('?')[0]}`);
-    if (!file.startsWith(`${publicRoot}${path.sep}`)) {
-      return { bytes: 0, complete: false };
+    // Retain local metadata checks for legacy uploads, then use S3 for CDN URLs.
+    if (source.startsWith('/uploads/')) {
+      const publicRoot = path.resolve(process.cwd(), 'public');
+      const file = path.resolve(publicRoot, `.${source.split('?')[0]}`);
+      if (file.startsWith(`${publicRoot}${path.sep}`)) {
+        try {
+          return { bytes: (await stat(file)).size, complete: true };
+        } catch {
+          // The file may be a new S3 upload on the CDN-backed deployment.
+        }
+      }
     }
-    return { bytes: (await stat(file)).size, complete: true };
+
+    const bytes = await headAssetObject(source);
+    return bytes === null ? { bytes: 0, complete: false } : { bytes, complete: true };
   } catch {
     return { bytes: 0, complete: false };
   }
@@ -74,8 +86,8 @@ export async function GET(
           where: { deletedAt: null },
           orderBy: { orderIndex: 'asc' },
           include: {
-            pages: { orderBy: { orderIndex: 'asc' } },
-            texts: { orderBy: { orderIndex: 'asc' } },
+            pages: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
+            texts: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
             audios: {
               select: {
                 id: true,

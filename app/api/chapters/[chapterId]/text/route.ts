@@ -31,7 +31,7 @@ export async function POST(
       include: { book: true },
     });
 
-    if (!chapter || chapter.deletedAt) {
+    if (!chapter || chapter.deletedAt || chapter.book.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
     if (chapter.book.type !== 'TEXT') {
@@ -47,7 +47,7 @@ export async function POST(
 
     // Check if text content already exists
     const existingText = await prisma.chapterText.findFirst({
-      where: { chapterId: chapterId },
+      where: { chapterId: chapterId, deletedAt: null },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -59,7 +59,7 @@ export async function POST(
       }
       // Update existing text
       const changed = await prisma.chapterText.updateMany({
-        where: { id: existingText.id, version: existingText.version },
+        where: { id: existingText.id, version: existingText.version, deletedAt: null },
         data: {
           content,
           version: existingText.version + 1,

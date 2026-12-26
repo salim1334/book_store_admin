@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
 import { MAX_PDF_SIZE_BYTES, uploadPdf } from '@/lib/file-upload';
+import { deleteUploadedAsset, mediaAssetCreateData } from '@/lib/media-assets';
 
 export const runtime = 'nodejs';
 
@@ -68,18 +69,37 @@ export async function POST(
     if (!upload.success || !upload.filePath) {
       return NextResponse.json({ error: upload.error }, { status: 400 });
     }
-    const updated = await prisma.$transaction(async (tx) => {
-      const current = await tx.book.findUniqueOrThrow({ where: { id: book.id } });
-      return tx.book.update({
-        where: { id: book.id },
-        data: {
-          pdfPath: upload.filePath,
-          version: { increment: 1 },
-          ...(current.status === 'PUBLISHED' && { status: 'UNPUBLISHED_CHANGES' }),
-        },
-        select: { pdfPath: true, status: true, version: true },
+    let updated;
+    try {
+      updated = await prisma.$transaction(async (tx) => {
+        const current = await tx.book.findUniqueOrThrow({ where: { id: book.id } });
+        const asset = await tx.mediaAsset.create({
+          data: mediaAssetCreateData({
+            ownerId: book.authorId,
+            filePath: upload.filePath!,
+            type: 'PDF',
+            fileName: upload.fileName ?? file.name,
+            mimeType: upload.mimeType ?? 'application/pdf',
+            fileSizeBytes: upload.fileSizeBytes ?? file.size,
+          }),
+          select: { id: true },
+        });
+        return tx.book.update({
+          where: { id: book.id },
+          data: {
+            pdfPath: upload.filePath,
+            pdfAssetId: asset.id,
+            version: { increment: 1 },
+            ...(current.status === 'PUBLISHED' && { status: 'UNPUBLISHED_CHANGES' }),
+          },
+          select: { pdfPath: true, status: true, version: true },
+        });
       });
-    });
+    } catch (error) {
+      await deleteUploadedAsset(upload.filePath);
+      throw error;
+    }
+    if (book.pdfPath) await deleteUploadedAsset(book.pdfPath);
     return NextResponse.json(updated);
   } catch (error) {
     console.error('Error uploading book PDF:', error);

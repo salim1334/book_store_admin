@@ -59,7 +59,7 @@ export async function saveRichPage(input: {
       if (!rows.length) throw new RichTextError('An image does not belong to this book.');
     }
     const updated = await tx.chapterText.updateMany({
-      where: { id: input.pageId, chapterId: input.chapterId, version: input.expectedVersion },
+      where: { id: input.pageId, chapterId: input.chapterId, version: input.expectedVersion, deletedAt: null },
       data: { content, documentJson: document as unknown as Prisma.InputJsonValue, version: { increment: 1 } },
     });
     if (!updated.count) throw new RichTextError('This page changed. Reload before saving.', 409);

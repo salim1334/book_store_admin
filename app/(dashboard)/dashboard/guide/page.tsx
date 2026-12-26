@@ -1,39 +1,6 @@
-'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
-
-import {
-  uploadLimits,
-  MAX_AUDIO_SIZE_BYTES,
-  MAX_IMAGE_SIZE_BYTES,
-} from '@/lib/config/upload-limits';
 import { guideSections } from '@/lib/guide-content';
-
-function formatMb(bytes: number) {
-  return (bytes / 1024 / 1024).toFixed(0) + 'MB';
-}
-
-function FaqItem({ question, answer }: { question: string; answer: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="border rounded-lg bg-white">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="w-full text-left px-4 py-3 flex items-start justify-between gap-3"
-      >
-        <div className="text-sm font-medium text-gray-900">{question}</div>
-        <div className="text-gray-500">{open ? '−' : '+'}</div>
-      </button>
-      {open && (
-        <div className="px-4 pb-4 text-sm text-gray-700 whitespace-pre-wrap">
-          {answer}
-        </div>
-      )}
-    </div>
-  );
-}
+import { OnboardingAction } from '@/components/onboarding/onboarding-action';
 
 function YoutubeEmbed({ videoId }: { videoId: string }) {
   return (
@@ -61,8 +28,8 @@ function AudioTimelineDiagram() {
   const total = segments[segments.length - 1].end;
 
   return (
-    <div className="border rounded-lg bg-white p-4 overflow-x-auto">
-      <div className="text-sm font-medium text-gray-900 mb-3">
+    <div className="border rounded-lg bg-card p-4 overflow-x-auto">
+      <div className="text-sm font-medium text-foreground mb-3">
         Example timeline (1 audio file → sequential page ranges)
       </div>
       <div className="relative h-12 m-3 min-w-[300px]">
@@ -72,7 +39,7 @@ function AudioTimelineDiagram() {
           return (
             <div
               key={idx}
-              className="absolute top-2 h-10 rounded-md bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xs text-emerald-900"
+              className="absolute top-2 h-10 rounded-md bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xs text-emerald-900 dark:bg-emerald-950/50 dark:border-emerald-900 dark:text-emerald-200"
               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
               aria-label={s.label}
               title={s.label}
@@ -82,7 +49,7 @@ function AudioTimelineDiagram() {
           );
         })}
       </div>
-      <div className="mt-3 text-xs text-gray-500">
+      <div className="mt-3 text-xs text-muted-foreground">
         Your real ranges come from audioStartTime / audioEndTime per page.
       </div>
     </div>
@@ -121,13 +88,16 @@ function getToolHref(toolName: string): string | null {
 export default function GuidePage() {
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold">Content Guide</h1>
-        <p className="text-gray-600 text-sm">
-          This guide is written for people who are not very familiar with
-          electronics. Follow the steps below slowly, and you will be able to
-          upload images, audio, and timings correctly.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-3xl space-y-1">
+          <h1 className="text-2xl font-bold">Content Guide</h1>
+          <p className="text-muted-foreground text-sm">
+            This guide is written for people who are not very familiar with
+            electronics. Follow the steps below slowly, and you will be able to
+            upload images, audio, and timings correctly.
+          </p>
+        </div>
+        <OnboardingAction action="restart" />
       </div>
 
       <div className="space-y-6">
@@ -137,18 +107,18 @@ export default function GuidePage() {
             id={section.id}
             className="scroll-mt-24 md:scroll-mt-28 space-y-2"
           >
-            <h2 className="text-lg font-semibold text-gray-900">
+            <h2 className="text-lg font-semibold text-foreground">
               {section.title}
             </h2>
             {section.body && (
-              <p className="text-sm text-gray-700">{section.body}</p>
+              <p className="text-sm text-foreground">{section.body}</p>
             )}
 
             {section.id === 'audio-synchronization' && <AudioTimelineDiagram />}
 
             {section.tools && section.tools.length > 0 && (
-              <div className="border rounded-lg bg-white p-4">
-                <div className="text-sm font-medium text-gray-900 mb-2">
+              <div className="border rounded-lg bg-card p-4">
+                <div className="text-sm font-medium text-foreground mb-2">
                   Tools
                 </div>
                 <ul className="space-y-2">
@@ -166,12 +136,12 @@ export default function GuidePage() {
                             href={href}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-sm text-emerald-700 hover:text-emerald-800 underline"
+                            className="text-sm text-emerald-700 hover:text-emerald-800 underline dark:text-emerald-300 dark:hover:text-emerald-200"
                           >
                             {label}
                           </a>
                         ) : (
-                          <span className="text-sm text-gray-700">{label}</span>
+                          <span className="text-sm text-foreground">{label}</span>
                         )}
                       </li>
                     );
@@ -181,7 +151,7 @@ export default function GuidePage() {
             )}
 
             {section.id === 'recommended-workflow' && (
-              <ol className="list-decimal list-inside text-sm text-gray-700 space-y-1">
+              <ol className="list-decimal list-inside text-sm text-foreground space-y-1">
                 {section.body
                   .split('→')
                   .map((item) => item.trim())
@@ -198,7 +168,7 @@ export default function GuidePage() {
                 <div className="space-y-4">
                   {section.videos.map((v) => (
                     <div key={v.youtubeId} className="space-y-2">
-                      <div className="text-sm font-medium text-gray-900">
+                      <div className="text-sm font-medium text-foreground">
                         {v.title}
                       </div>
                       <YoutubeEmbed videoId={v.youtubeId} />
@@ -208,7 +178,7 @@ export default function GuidePage() {
               )}
 
             {section.id === 'best-practices' && !section.body && (
-              <ul className="text-sm text-gray-700 space-y-1">
+              <ul className="text-sm text-foreground space-y-1">
                 <li>
                   • Keep image quality high while still compressing for mobile.
                 </li>

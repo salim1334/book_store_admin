@@ -21,7 +21,7 @@ export async function POST(
       include: { book: true },
     });
 
-    if (!chapter || chapter.deletedAt) {
+    if (!chapter || chapter.deletedAt || chapter.book.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
 
@@ -49,13 +49,20 @@ export async function POST(
       return NextResponse.json({ error: 'Unsupported book type' }, { status: 400 });
     }
 
+    const activeIds = bookType === 'IMAGE'
+      ? (await prisma.chapterPage.findMany({ where: { chapterId, deletedAt: null }, select: { id: true } })).map((page) => page.id)
+      : (await prisma.chapterText.findMany({ where: { chapterId, deletedAt: null }, select: { id: true } })).map((page) => page.id);
+    if (pageIds.length !== activeIds.length || pageIds.some((id: string) => !activeIds.includes(id))) {
+      return NextResponse.json({ error: 'Page list changed. Reload before reordering.' }, { status: 409 });
+    }
+
     // Update order indices based on book type
     if (bookType === 'IMAGE') {
       // Update ChapterPage order
       await prisma.$transaction(
         pageIds.map((pageId, index) =>
           prisma.chapterPage.update({
-            where: { id: pageId, chapterId },
+            where: { id: pageId, chapterId, deletedAt: null },
             data: { orderIndex: index },
           })
         )
@@ -65,7 +72,7 @@ export async function POST(
       await prisma.$transaction(
         pageIds.map((pageId, index) =>
           prisma.chapterText.update({
-            where: { id: pageId, chapterId },
+            where: { id: pageId, chapterId, deletedAt: null },
             data: { orderIndex: index },
           })
         )

@@ -74,7 +74,7 @@ export default function NewAuthorPage() {
         </Link>
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Create New Author</h1>
-          <p className="text-gray-500 mt-1">
+          <p className="text-muted-foreground mt-1">
             Add a new author account to the platform
           </p>
         </div>
@@ -112,7 +112,7 @@ export default function NewAuthorPage() {
                 required
                 disabled={loading}
               />
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-muted-foreground">
                 This email will be used for login and receiving notifications
               </p>
             </div>
@@ -129,7 +129,7 @@ export default function NewAuthorPage() {
                 disabled={loading}
                 minLength={6}
               />
-              <p className="text-xs text-gray-500">Must be at least 6 characters</p>
+              <p className="text-xs text-muted-foreground">Must be at least 6 characters</p>
             </div>
 
             <div className="space-y-2">
@@ -145,9 +145,9 @@ export default function NewAuthorPage() {
               />
             </div>
 
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-              <h4 className="font-medium text-blue-900 mb-2">What happens next?</h4>
-              <ul className="text-sm text-blue-800 space-y-1">
+            <div className="bg-accent border border-border rounded-lg p-4">
+              <h4 className="font-medium text-accent-foreground mb-2">What happens next?</h4>
+              <ul className="text-sm text-accent-foreground space-y-1">
                 <li>• The author account will be created immediately</li>
                 <li>• The author can login with their email and the password you set</li>
                 <li>• You can reset their password anytime from the Authors page</li>

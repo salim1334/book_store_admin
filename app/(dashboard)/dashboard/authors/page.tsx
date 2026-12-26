@@ -105,7 +105,7 @@ export default function AuthorsPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="text-gray-500">Loading authors...</div>
+        <div className="text-muted-foreground">Loading authors...</div>
       </div>
     );
   }
@@ -117,7 +117,7 @@ export default function AuthorsPage() {
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">
             Authors
           </h1>
-          <p className="text-gray-500 mt-1">
+          <p className="text-muted-foreground mt-1">
             Manage author accounts and permissions
           </p>
         </div>
@@ -132,11 +132,11 @@ export default function AuthorsPage() {
       {authors.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16">
-            <div className="rounded-full bg-blue-100 p-6 mb-4">
-              <UsersIcon className="h-12 w-12 text-blue-600" />
+            <div className="rounded-full bg-accent p-6 mb-4">
+              <UsersIcon className="h-12 w-12 text-accent-foreground" />
             </div>
             <h3 className="text-xl font-semibold mb-2">No authors yet</h3>
-            <p className="text-gray-500 text-center max-w-md mb-6">
+            <p className="text-muted-foreground text-center max-w-md mb-6">
               Get started by creating your first author account. They will
               receive an invite email to set up their password.
             </p>
@@ -164,19 +164,19 @@ export default function AuthorsPage() {
                           {author.name}
                         </h3>
                         {author.isActive ? (
-                          <Badge className="bg-green-100 text-green-800 border-green-300">
+                          <Badge className="bg-green-100 text-green-800 border-green-300 dark:bg-green-950/50 dark:text-green-300 dark:border-green-900">
                             Active
                           </Badge>
                         ) : (
-                          <Badge className="bg-red-100 text-red-800 border-red-300">
+                          <Badge className="bg-red-100 text-red-800 border-red-300 dark:bg-red-950/50 dark:text-red-300 dark:border-red-900">
                             Suspended
                           </Badge>
                         )}
                       </div>
-                      <p className="text-sm text-gray-500 truncate">
+                      <p className="text-sm text-muted-foreground truncate">
                         {author.email}
                       </p>
-                      <p className="text-xs text-gray-400 mt-1">
+                      <p className="text-xs text-muted-foreground mt-1">
                         Joined {formatDate(author.createdAt)} •{' '}
                         {author._count.books} books
                       </p>
@@ -193,7 +193,7 @@ export default function AuthorsPage() {
                       variant="outline"
                       size="sm"
                       className={
-                        author.isActive ? 'text-red-600' : 'text-green-600'
+                        author.isActive ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'
                       }
                       onClick={() =>
                         handleToggleStatus(

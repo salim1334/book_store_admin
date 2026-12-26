@@ -12,8 +12,8 @@ export async function GET(
       where: { id: chapterId, book: { author: { isActive: true } } },
       include: {
         book: { select: { deletedAt: true, isHidden: true, status: true, type: true } },
-        pages: { orderBy: { orderIndex: 'asc' } },
-        texts: { orderBy: { orderIndex: 'asc' } },
+        pages: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
+        texts: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
         audios: {
           select: {
             id: true,

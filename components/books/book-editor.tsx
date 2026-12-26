@@ -5,7 +5,8 @@ import {
   DndContext,
   closestCenter,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   DragEndEvent,
@@ -32,7 +33,6 @@ import {
 } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import {
-  ArrowLeft,
   Save,
   Eye,
   Upload,
@@ -51,6 +51,11 @@ import { toast } from 'sonner';
 import { getBookStatusBadge } from '@/lib/utils';
 import { Chapter } from '@/types';
 import { CategorySelect } from '@/components/books/category-select';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Breadcrumbs } from '@/components/ui/breadcrumbs';
+import { UploadFeedback } from '@/components/ui/upload-feedback';
+import { MediaAssetPicker } from '@/components/media/media-asset-picker';
+import { xhrUpload, type UploadProgress } from '@/lib/upload/xhr-upload';
 
 interface BookEditorProps {
   book: any;
@@ -70,7 +75,7 @@ function SortableChapterItem({
   index: number;
   bookId: string;
   bookType: string;
-  onDelete: () => void;
+  onDelete: () => void | boolean | Promise<void | boolean>;
   isDeleting: boolean;
 }) {
   const {
@@ -91,16 +96,23 @@ function SortableChapterItem({
 
   return (
     <div
+      id={`chapter-${id}`}
       ref={setNodeRef}
       style={style}
-      className="flex items-center gap-3 p-4 border rounded-lg bg-white hover:bg-gray-50 transition-colors"
+      className="flex items-center gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground transition-colors hover:bg-muted dark:bg-card dark:text-card-foreground"
     >
-      <div {...attributes} {...listeners} className="cursor-move">
-        <GripVertical className="h-5 w-5 text-gray-400" />
-      </div>
+      <button
+        type="button"
+        {...attributes}
+        {...listeners}
+        className="inline-flex h-11 w-11 shrink-0 touch-none select-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-grab active:cursor-grabbing"
+        aria-label={`Reorder ${chapter.title}`}
+      >
+        <GripVertical className="h-5 w-5 text-muted-foreground" />
+      </button>
       <div className="flex-1">
         <div className="font-medium">{chapter.title}</div>
-        <div className="text-sm text-gray-500">
+        <div className="text-sm text-muted-foreground">
           {bookType === 'PDF' ? 'Audio part' : 'Chapter'} {index + 1}
           {bookType === 'IMAGE' &&
             chapter.pages &&
@@ -114,39 +126,38 @@ function SortableChapterItem({
       </div>
       <div className="flex items-center gap-2">
         {chapter.audios && chapter.audios.length > 0 && (
-          <Music className="h-4 w-4 text-blue-600" />
+          <Music className="h-4 w-4 text-accent-foreground" />
         )}
         <Link href={`/dashboard/books/${bookId}/chapters/${chapter.id}`}>
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" className="h-11 min-w-11" aria-label={`Edit ${chapter.title}`}>
             <Edit className="h-4 w-4" />
           </Button>
         </Link>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onPointerDownCapture={(e) => e.stopPropagation()}
-          onPointerDown={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-          onTouchStart={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete();
-          }}
-          disabled={isDeleting}
-          className="text-red-600 hover:text-red-700"
-        >
-          {isDeleting ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Deleting...
-            </>
-          ) : (
-            <>
-              <Trash2 className="h-4 w-4" />
-            </>
+        <ConfirmDialog
+          title={`Delete "${chapter.title}"?`}
+          description="This moves the chapter and its content to Archive. You can restore it later."
+          confirmLabel="Move to Archive"
+          destructive
+          onConfirm={onDelete}
+          trigger={(
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onPointerDownCapture={(event) => event.stopPropagation()}
+              onPointerDown={(event) => event.stopPropagation()}
+              onMouseDown={(event) => event.stopPropagation()}
+              onTouchStart={(event) => event.stopPropagation()}
+              onClick={(event) => event.stopPropagation()}
+              disabled={isDeleting}
+              className="min-h-11 text-destructive hover:text-destructive"
+              aria-label={`Delete ${chapter.title}`}
+            >
+              {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              Delete
+            </Button>
           )}
-        </Button>
+        />
       </div>
     </div>
   );
@@ -160,6 +171,10 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [coverImageLoading, setCoverImageLoading] = useState(false);
   const [pdfUploading, setPdfUploading] = useState(false);
+  const [coverUploadProgress, setCoverUploadProgress] = useState<UploadProgress | null>(null);
+  const [coverUploadError, setCoverUploadError] = useState<{ message: string; guideHref: string } | null>(null);
+  const [pdfUploadProgress, setPdfUploadProgress] = useState<UploadProgress | null>(null);
+  const [pdfUploadError, setPdfUploadError] = useState<{ message: string; guideHref: string } | null>(null);
   const [deletingChapterId, setDeletingChapterId] = useState<string | null>(
     null,
   );
@@ -207,7 +222,8 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
   }, [initialBook.chapters]);
 
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 5 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
@@ -310,32 +326,28 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
     if (!file) return;
 
     setCoverImageLoading(true);
+    setCoverUploadError(null);
+    setCoverUploadProgress({ percent: 0, loaded: 0, total: file.size, etaSeconds: 0 });
     try {
-      const formData = new FormData();
-      formData.append('coverImage', file);
-
-      const response = await fetch(`/api/books/${book.id}/cover`, {
+      const result = await xhrUpload<{ coverImage: string; version: number; status: string }>({
         method: 'POST',
-        body: formData,
+        endpoint: `/api/books/${book.id}/cover`,
+        file,
+        fieldName: 'coverImage',
+        onProgress: setCoverUploadProgress,
       });
 
-      if (response.ok) {
-        const result = await response.json();
-        setBook((prevBook: any) => ({
-          ...prevBook,
-          ...result,
-        }));
-        router.refresh(); // To update server components if needed
-        toast.success('Cover image uploaded and set successfully!');
-      } else {
-        const error = await response.json();
-        toast.error(error.error || 'Failed to upload cover image.');
-      }
+      setBook((prevBook: any) => ({ ...prevBook, ...result }));
+      router.refresh();
+      toast.success('Cover image uploaded and set successfully!');
     } catch (error) {
       console.error('Error uploading cover image:', error);
-      toast.error('An error occurred during upload.');
+      const message = error instanceof Error ? error.message : 'Cover image upload failed.';
+      setCoverUploadError({ message, guideHref: '/dashboard/guide#preparing-images' });
+      toast.error(message);
     } finally {
       setCoverImageLoading(false);
+      setCoverUploadProgress(null);
       // Reset file input
       if (coverImageInputRef.current) {
         coverImageInputRef.current.value = '';
@@ -348,66 +360,83 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
     const file = input.files?.[0];
     if (!file) return;
     if (file.size > 100 * 1024 * 1024) {
-      toast.error('PDF exceeds the 100 MB limit.');
+      setPdfUploadError({ message: 'PDF exceeds the 100 MB limit.', guideHref: '/dashboard/guide#recommended-workflow' });
       input.value = '';
       return;
     }
     setPdfUploading(true);
+    setPdfUploadError(null);
+    setPdfUploadProgress({ percent: 0, loaded: 0, total: file.size, etaSeconds: 0 });
     try {
-      const data = new FormData();
-      data.append('pdf', file);
-      const response = await fetch(`/api/books/${book.id}/pdf`, { method: 'POST', body: data });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || !result) throw new Error(result?.error || 'PDF upload failed.');
+      const result = await xhrUpload<Record<string, unknown>>({
+        method: 'POST',
+        endpoint: `/api/books/${book.id}/pdf`,
+        file,
+        fieldName: 'pdf',
+        onProgress: setPdfUploadProgress,
+      });
       setBook((previous: Record<string, unknown>) => ({ ...previous, ...result }));
       setLastSaved(new Date());
       toast.success('PDF uploaded successfully.');
       router.refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'PDF upload failed.');
+      const message = error instanceof Error ? error.message : 'PDF upload failed.';
+      setPdfUploadError({ message, guideHref: '/dashboard/guide#recommended-workflow' });
+      toast.error(message);
     } finally {
       setPdfUploading(false);
+      setPdfUploadProgress(null);
       input.value = '';
     }
   };
 
-  const handleDeleteChapter = (chapter: any) => {
-    toast(`Delete "${chapter.title}"?`, {
-      description:
-        'This will also delete all pages and audio. This action cannot be undone.',
-      action: {
-        label: 'Delete',
-        onClick: async () => {
-          setDeletingChapterId(chapter.id);
-          try {
-            const response = await fetch(`/api/chapters/${chapter.id}`, {
-              method: 'DELETE',
-            });
-            if (response.ok) {
-                setChapters((prev) =>
-                prev.filter((c) => c.id !== chapter.id),
-                );
-              toast.success('Chapter deleted successfully!');
-            } else {
-              const error = await response.json();
-              toast.error(error.error || 'Failed to delete chapter');
-            }
-          } catch (error) {
-            console.error('Error deleting chapter:', error);
-            toast.error('An error occurred during deletion');
-          } finally {
-            setDeletingChapterId(null);
-          }
-        },
-      },
-      cancel: {
-        label: 'Cancel',
-        onClick: () => {},
-      },
-      classNames: {
-        actionButton: 'bg-red-600 text-white hover:bg-red-700',
-      },
-    });
+  const handleSelectBookAsset = async (assetId: string, target: 'book-cover' | 'book-pdf') => {
+    const setBusy = target === 'book-cover' ? setCoverImageLoading : setPdfUploading;
+    setBusy(true);
+    if (target === 'book-cover') setCoverUploadError(null);
+    else setPdfUploadError(null);
+    try {
+      const response = await fetch(`/api/media-assets/${assetId}/use`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target, bookId: book.id }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not use this asset.');
+      setBook((previous: Record<string, unknown>) => ({ ...previous, ...result }));
+      setLastSaved(new Date());
+      toast.success(target === 'book-cover' ? 'Cover selected from your library.' : 'PDF selected from your library.');
+      router.refresh();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not use this asset.';
+      if (target === 'book-cover') setCoverUploadError({ message, guideHref: '/dashboard/guide#preparing-images' });
+      else setPdfUploadError({ message, guideHref: '/dashboard/guide#recommended-workflow' });
+      toast.error(message);
+      throw error;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteChapter = async (chapter: any) => {
+    setDeletingChapterId(chapter.id);
+    try {
+      const response = await fetch(`/api/chapters/${chapter.id}`, { method: 'DELETE' });
+      if (response.ok) {
+        setChapters((previous) => previous.filter((item) => item.id !== chapter.id));
+        toast.success('Chapter moved to Archive.');
+        return true;
+      }
+      const error = await response.json();
+      toast.error(error.error || 'Failed to delete chapter');
+      return false;
+    } catch (error) {
+      console.error('Error deleting chapter:', error);
+      toast.error('An error occurred during deletion');
+      return false;
+    } finally {
+      setDeletingChapterId(null);
+    }
   };
 
   const handlePublish = async () => {
@@ -435,6 +464,9 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
               if (error?.issues?.length) {
                 setPublishIssues(error.issues);
                 toast.error(error.error || 'Book is not ready to publish.');
+              } else if (error?.error?.toLowerCase().includes('category')) {
+                setPublishIssues([error.error]);
+                toast.error(error.error);
               } else {
                 toast.error(error?.error || 'Failed to publish book.');
               }
@@ -458,54 +490,80 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
     <div className="space-y-6">
       {/* Publish validation issues */}
       {publishIssues.length > 0 && (
-        <Card className="border-red-200 bg-red-50">
+        <Card role="alert" className="border-destructive/30 bg-destructive/10">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-red-900 text-base">
+            <CardTitle className="flex items-center gap-2 text-base text-destructive">
               <AlertCircle className="h-5 w-5" />
               This book is not ready to publish
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ul className="space-y-1 text-sm text-red-800 list-disc list-inside">
-              {publishIssues.map((issue, i) => (
-                <li key={i}>{issue}</li>
-              ))}
+            <ul className="space-y-2 text-sm text-foreground">
+              {publishIssues.map((issue, index) => {
+                const chapterNumber = Number(issue.match(/^Chapter (\d+)/)?.[1]);
+                const issueChapter = chapterNumber ? chapters[chapterNumber - 1] : null;
+                const isTitleIssue = issue.toLowerCase().includes('title');
+                const isPdfIssue = issue.toLowerCase().includes('pdf');
+                const isCategoryIssue = issue.toLowerCase().includes('category');
+                const href = issueChapter
+                  ? `/dashboard/books/${book.id}/chapters/${issueChapter.id}`
+                  : isTitleIssue
+                    ? '#title'
+                    : isPdfIssue
+                      ? '#edit-book-pdf'
+                      : isCategoryIssue
+                        ? '#book-category'
+                        : '#chapters';
+                const actionLabel = issueChapter
+                  ? `Open ${issueChapter.title}`
+                  : isTitleIssue
+                    ? 'Edit book title'
+                    : isPdfIssue
+                      ? 'Go to PDF upload'
+                      : isCategoryIssue
+                        ? 'Choose a category'
+                        : 'Review chapters';
+                return (
+                  <li key={`${index}-${issue}`} className="flex flex-col gap-1 rounded-md border border-destructive/20 bg-background/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <span>{issue}</span>
+                    <Link href={href} className="min-h-11 inline-flex items-center text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      {actionLabel}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </CardContent>
         </Card>
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between flex-col md:flex-row">
-        <div className="flex items-center gap-4">
-          <Link href="/dashboard/books">
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-          </Link>
+      <Breadcrumbs items={[{ label: 'My Books', href: '/dashboard/books' }, { label: book.title }]} />
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+        <div className="min-w-0">
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-3xl font-bold tracking-tight">
+              <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">
                 {book.title}
               </h1>
               <Badge className={statusBadge.className}>
                 {statusBadge.label}
               </Badge>
             </div>
-            <p className="text-gray-500 mt-1">
+            <p className="mt-1 text-muted-foreground">
               {book.type} Book • {book.chapters ? book.chapters.length : 0}{' '}
               chapters
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {lastSaved && (
-            <div className="flex items-center gap-2 text-sm text-gray-500">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <CheckCircle2 className="h-4 w-4 text-green-600" />
               Saved {lastSaved.toLocaleTimeString()}
             </div>
           )}
-          <Button variant="outline" onClick={handleSave} disabled={saving || savingCategory || pdfUploading || coverImageLoading}>
+          <Button className="min-h-11" variant="outline" onClick={handleSave} disabled={saving || savingCategory || pdfUploading || coverImageLoading}>
             {saving ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -519,12 +577,12 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
             )}
           </Button>
           {book.status !== 'UNPUBLISHED_CHANGES' && (
-            <Button onClick={handlePublish} disabled={saving || savingCategory || pdfUploading || coverImageLoading}>
+            <Button className="min-h-11" onClick={handlePublish} disabled={saving || savingCategory || pdfUploading || coverImageLoading}>
               Publish Book
             </Button>
           )}
           {book.status === 'UNPUBLISHED_CHANGES' && (
-            <Button onClick={handlePublish} disabled={saving || savingCategory || pdfUploading || coverImageLoading}>
+            <Button className="min-h-11" onClick={handlePublish} disabled={saving || savingCategory || pdfUploading || coverImageLoading}>
               Republish Changes
             </Button>
           )}
@@ -538,17 +596,17 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
           <CardDescription>Basic information about your book</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="space-y-2">
+          <div id="book-category" tabIndex={-1} className="space-y-2 scroll-mt-24 focus-visible:outline-none">
             <CategorySelect value={formData.categoryId} disabled={saving || savingCategory}
               onChange={(categoryId) => setFormData((previous) => ({ ...previous, categoryId }))} />
-            <Button type="button" variant="outline" size="sm"
+            <Button className="min-h-11" type="button" variant="outline" size="sm"
               disabled={saving || savingCategory || pdfUploading || coverImageLoading ||
                 formData.categoryId === (book.categoryId ?? null)}
               onClick={handleSaveCategory}>
               {savingCategory ? 'Saving category…' : 'Save category'}
             </Button>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="title">Title</Label>
               <Input
@@ -565,29 +623,31 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
             </div>
             <div className="space-y-2">
               <Label>Swipe Direction</Label>
-              <div className="flex gap-2">
+              <div role="group" aria-label="Swipe direction" className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  aria-pressed={formData.swipeDirection === 'RTL'}
                   onClick={() =>
                     setFormData({ ...formData, swipeDirection: 'RTL' })
                   }
-                  className={`flex-1 px-3 py-2 text-sm border rounded-md transition-all ${
+                  className={`min-h-11 flex-1 rounded-md border px-3 py-2 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     formData.swipeDirection === 'RTL'
-                      ? 'border-green-600 bg-green-50 text-green-700 font-medium'
-                      : 'border-gray-200 hover:border-gray-300 text-gray-600'
+                      ? 'border-primary bg-primary/10 font-medium text-foreground'
+                      : 'border-border text-muted-foreground hover:bg-accent'
                   }`}
                 >
                   Right → Left
                 </button>
                 <button
                   type="button"
+                  aria-pressed={formData.swipeDirection === 'LTR'}
                   onClick={() =>
                     setFormData({ ...formData, swipeDirection: 'LTR' })
                   }
-                  className={`flex-1 px-3 py-2 text-sm border rounded-md transition-all ${
+                  className={`min-h-11 flex-1 rounded-md border px-3 py-2 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     formData.swipeDirection === 'LTR'
-                      ? 'border-green-600 bg-green-50 text-green-700 font-medium'
-                      : 'border-gray-200 hover:border-gray-300 text-gray-600'
+                      ? 'border-primary bg-primary/10 font-medium text-foreground'
+                      : 'border-border text-muted-foreground hover:bg-accent'
                   }`}
                 >
                   Left → Right
@@ -616,13 +676,15 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
                   className="h-32 w-24 object-cover rounded"
                 />
               ) : (
-                <div className="h-32 w-24 bg-gray-100 rounded flex items-center justify-center">
-                  <ImageIcon className="h-8 w-8 text-gray-400" />
+                <div className="h-32 w-24 bg-muted rounded flex items-center justify-center">
+                  <ImageIcon className="h-8 w-8 text-muted-foreground" />
                 </div>
               )}
-              <div>
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
+                  className="min-h-11"
                   onClick={() => coverImageInputRef.current?.click()}
                   disabled={coverImageLoading}
                 >
@@ -638,14 +700,23 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
                     </>
                   )}
                 </Button>
+                <MediaAssetPicker
+                  type="IMAGE"
+                  disabled={coverImageLoading || saving}
+                  onSelect={(asset) => handleSelectBookAsset(asset.id, 'book-cover')}
+                />
+                </div>
                 <input
                   type="file"
                   ref={coverImageInputRef}
                   onChange={handleCoverImageUpload}
                   accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
+                  aria-label="Choose book cover image"
+                  tabIndex={-1}
+                  className="sr-only"
                 />
-                <p className="text-xs text-gray-500 mt-2">
+                <UploadFeedback progress={coverUploadProgress} error={coverUploadError} defaultLabel="Uploading cover image..." />
+                <p className="mt-2 text-xs text-muted-foreground">
                   Recommended: 3:4 ratio, &lt;1MB
                 </p>
               </div>
@@ -659,15 +730,24 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
                   View current PDF
                 </a>
               )}
-              <Input
-                id="edit-book-pdf"
-                type="file"
-                accept="application/pdf,.pdf"
-                disabled={pdfUploading || saving}
-                onChange={handlePdfUpload}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  id="edit-book-pdf"
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  disabled={pdfUploading || saving}
+                  onChange={handlePdfUpload}
+                  className="min-w-0 flex-1"
+                />
+                <MediaAssetPicker
+                  type="PDF"
+                  disabled={pdfUploading || saving}
+                  onSelect={(asset) => handleSelectBookAsset(asset.id, 'book-pdf')}
+                />
+              </div>
+              <UploadFeedback progress={pdfUploadProgress} error={pdfUploadError} defaultLabel="Uploading PDF..." />
               <p className="text-sm text-muted-foreground">
-                {pdfUploading ? 'Uploading…' : 'Choose a PDF to upload or replace it. Maximum 100 MB.'}
+                Choose a PDF to upload or replace it. Maximum 100 MB.
               </p>
             </div>
           )}
@@ -675,7 +755,7 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
       </Card>
 
       {/* Chapters */}
-      <Card>
+      <Card id="chapters" tabIndex={-1} className="scroll-mt-24 focus-visible:outline-none">
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
@@ -697,11 +777,11 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
         <CardContent>
           {chapters.length === 0 ? (
             <div className="text-center py-12">
-              <FileText className="mx-auto h-12 w-12 text-gray-400" />
-              <h3 className="mt-4 text-lg font-medium text-gray-900">
+              <FileText className="mx-auto h-12 w-12 text-muted-foreground" />
+              <h3 className="mt-4 text-lg font-medium text-foreground">
                 {book.type === 'PDF' ? 'No audio parts yet' : 'No chapters yet'}
               </h3>
-              <p className="mt-2 text-sm text-gray-500">
+              <p className="mt-2 text-sm text-muted-foreground">
                 {book.type === 'PDF'
                   ? 'Your PDF can be published without audio, or you can add a recording.'
                   : 'Get started by adding your first chapter.'}
@@ -745,29 +825,29 @@ export function BookEditor({ book: initialBook }: BookEditorProps) {
 
       {/* Publishing Guidelines */}
       {book.status === 'DRAFT' && (
-        <Card className="border-blue-200 bg-blue-50">
+        <Card className="border-border bg-accent">
           <CardHeader>
-            <CardTitle className="text-blue-900">
+            <CardTitle className="text-accent-foreground">
               Pre-Publish Checklist
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ul className="space-y-2 text-sm text-blue-800">
+            <ul className="space-y-2 text-sm text-accent-foreground">
               <li className="flex items-center gap-2">
                 <CheckCircle2
-                  className={`h-4 w-4 ${book.title ? 'text-green-600' : 'text-gray-400'}`}
+                  className={`h-4 w-4 ${book.title ? 'text-green-600' : 'text-muted-foreground'}`}
                 />
                 Book has a title
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2
-                  className={`h-4 w-4 ${(book.type === 'PDF' ? book.pdfPath : book.chapters?.length) ? 'text-green-600' : 'text-gray-400'}`}
+                  className={`h-4 w-4 ${(book.type === 'PDF' ? book.pdfPath : book.chapters?.length) ? 'text-green-600' : 'text-muted-foreground'}`}
                 />
                 {book.type === 'PDF' ? 'Book has a PDF' : 'Book has at least one chapter'}
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2
-                  className={`h-4 w-4 ${book.coverImage ? 'text-green-600' : 'text-gray-400'}`}
+                  className={`h-4 w-4 ${book.coverImage ? 'text-green-600' : 'text-muted-foreground'}`}
                 />
                 Book has a cover image (recommended)
               </li>

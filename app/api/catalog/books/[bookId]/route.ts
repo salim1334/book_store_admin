@@ -30,8 +30,8 @@ export async function GET(
           include: {
             _count: {
               select: {
-                pages: true,
-                texts: true,
+                pages: { where: { deletedAt: null } },
+                texts: { where: { deletedAt: null } },
                 audios: true,
               },
             },

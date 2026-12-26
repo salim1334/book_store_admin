@@ -29,6 +29,12 @@ enum SwipeDirection {
   LTR
 }
 
+enum MediaAssetType {
+  IMAGE
+  AUDIO
+  PDF
+}
+
 model User {
   id            String    @id @default(cuid())
   email         String    @unique
@@ -38,9 +44,11 @@ model User {
   isActive      Boolean   @default(true)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+  onboardingDismissedAt DateTime?
   
   // Relations
   books         Book[]
+  mediaAssets   MediaAsset[]
   
   @@map("users")
 }
@@ -52,7 +60,9 @@ model Book {
   title           String
   description     String?     @db.Text
   coverImage      String?
+  coverAssetId    String?
   pdfPath         String?
+  pdfAssetId      String?
   type            BookType
   status          BookStatus  @default(DRAFT)
   swipeDirection  SwipeDirection @default(RTL)
@@ -67,24 +77,61 @@ model Book {
   // Relations
   author          User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   category        Category?   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  coverAsset      MediaAsset? @relation("BookCoverAsset", fields: [coverAssetId], references: [id], onDelete: SetNull)
+  pdfAsset        MediaAsset? @relation("BookPdfAsset", fields: [pdfAssetId], references: [id], onDelete: SetNull)
   chapters        Chapter[]
   audioParts      BookAudioPart[]
   textAssets      TextAsset[]
   
   @@index([authorId])
   @@index([categoryId])
+  @@index([coverAssetId])
+  @@index([pdfAssetId])
   @@map("books")
 }
 
 model TextAsset {
   id        String   @id @default(cuid())
   bookId    String
+  mediaAssetId String?
   fileName  String
   createdAt DateTime @default(now())
   book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
 
   @@index([bookId])
+  @@index([mediaAssetId])
   @@map("text_assets")
+}
+
+// Shared metadata for uploads. Existing book/page/audio fields stay compatible
+// while their explicit MediaAsset relationships are introduced incrementally.
+model MediaAsset {
+  id              String         @id @default(cuid())
+  ownerId         String
+  objectKey       String         @unique @db.VarChar(512)
+  type            MediaAssetType
+  fileName        String         @db.VarChar(191)
+  mimeType        String         @db.VarChar(127)
+  fileSizeBytes   BigInt
+  width           Int?
+  height          Int?
+  durationSeconds Int?
+  tags            Json?
+  archivedAt      DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  owner           User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  coverBooks      Book[]         @relation("BookCoverAsset")
+  pdfBooks        Book[]         @relation("BookPdfAsset")
+  textAssets      TextAsset[]
+  chapterPages    ChapterPage[]
+  chapterAudios   ChapterAudio[]
+  bookAudioParts  BookAudioPart[]
+
+  @@index([ownerId, type, createdAt])
+  @@index([ownerId, archivedAt])
+  @@map("media_assets")
 }
 
 model Category {
@@ -121,12 +168,15 @@ model BookAudioPart {
   bookId      String
   title       String
   audioPath   String
+  mediaAssetId String?
   orderIndex  Int
   timingLinks Json?
   pageRange   Json?
   book        Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  mediaAsset  MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
 
   @@index([bookId, orderIndex])
+  @@index([mediaAssetId])
   @@map("book_audio_parts")
 }
 
@@ -157,19 +207,24 @@ model ChapterPage {
   chapterId       String
   authorId        String
   imagePath       String
+  mediaAssetId    String?
   orderIndex      Int
   swipeDirection  SwipeDirection @default(RTL)
   audioStartTime  Float?
   audioEndTime    Float?
   version         Int       @default(1)
+  deletedAt       DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   
   // Relations
   chapter         Chapter   @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  mediaAsset      MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
   
   @@index([chapterId])
+  @@index([deletedAt])
   @@index([authorId])
+  @@index([mediaAssetId])
   @@map("chapter_pages")
 }
 
@@ -184,6 +239,7 @@ model ChapterText {
   audioStartTime  Float?
   audioEndTime    Float?
   version         Int       @default(1)
+  deletedAt       DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   
@@ -191,6 +247,7 @@ model ChapterText {
   chapter         Chapter   @relation(fields: [chapterId], references: [id], onDelete: Cascade)
   
   @@index([chapterId])
+  @@index([deletedAt])
   @@index([authorId])
   @@map("chapter_texts")
 }
@@ -200,6 +257,7 @@ model ChapterAudio {
   chapterId       String
   authorId        String
   audioPath       String
+  mediaAssetId    String?
   duration        Int?      // Duration in seconds
   version         Int       @default(1)
   createdAt       DateTime  @default(now())
@@ -207,8 +265,10 @@ model ChapterAudio {
   
   // Relations
   chapter         Chapter   @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  mediaAsset      MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
   
   @@index([chapterId])
   @@index([authorId])
+  @@index([mediaAssetId])
   @@map("chapter_audios")
 }

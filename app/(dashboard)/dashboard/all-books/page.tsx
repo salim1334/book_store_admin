@@ -3,6 +3,9 @@ import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { BookCard } from '@/components/books/book-card';
 import { categoryPublicFields } from '@/lib/book-categories';
+import { EmptyState } from '@/components/ui/empty-state';
+import { BookOpen } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
 
 async function getAllBooks() {
   return prisma.book.findMany({
@@ -48,14 +51,22 @@ export default async function AllBooksPage() {
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">
             All Books
           </h1>
-          <p className="text-gray-500 mt-1">
+          <p className="text-muted-foreground mt-1">
             A collection of all books from all authors on the platform.
           </p>
         </div>
       </div>
 
       {books.length === 0 ? (
-        <p>No books have been created yet.</p>
+        <Card>
+          <CardContent>
+            <EmptyState
+              icon={<BookOpen className="h-8 w-8" />}
+              title="No books have been created yet"
+              description="Books created by authors will appear here for platform-wide review."
+            />
+          </CardContent>
+        </Card>
       ) : (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {books.map((book) => (

@@ -3,6 +3,7 @@ import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
 import { markChapterContentChanged } from '@/lib/chapter-content-revision';
 import { uploadImage } from '@/lib/file-upload';
+import { deleteUploadedAsset, mediaAssetCreateData } from '@/lib/media-assets';
 import { MAX_TEXT_PAGE_CHARS } from '@/lib/config/upload-limits';
 
 export async function GET(
@@ -23,15 +24,17 @@ export async function GET(
       include: {
         book: true,
         pages: {
+          where: { deletedAt: null },
           orderBy: { orderIndex: 'asc' },
         },
         texts: {
+          where: { deletedAt: null },
           orderBy: { orderIndex: 'asc' },
         },
       },
     });
 
-    if (!chapter || chapter.deletedAt) {
+    if (!chapter || chapter.deletedAt || chapter.book.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
 
@@ -75,17 +78,19 @@ export async function POST(
       include: {
         book: true,
         pages: {
+          where: { deletedAt: null },
           orderBy: { orderIndex: 'desc' },
           take: 1,
         },
         texts: {
+          where: { deletedAt: null },
           orderBy: { orderIndex: 'desc' },
           take: 1,
         },
       },
     });
 
-    if (!chapter || chapter.deletedAt) {
+    if (!chapter || chapter.deletedAt || chapter.book.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
 
@@ -132,15 +137,35 @@ export async function POST(
         chapter.pages.length > 0 ? chapter.pages[0].orderIndex + 1 : 0;
 
       // Create ChapterPage
-      const page = await prisma.chapterPage.create({
-        data: {
-          chapterId: chapterId,
-          authorId: session.user.id,
-          imagePath: uploadResult.filePath!,
-          orderIndex: nextOrderIndex,
-          swipeDirection: chapter.book.swipeDirection,
-        },
-      });
+      let page;
+      try {
+        page = await prisma.$transaction(async (tx) => {
+          const asset = await tx.mediaAsset.create({
+            data: mediaAssetCreateData({
+              ownerId: chapter.book.authorId,
+              filePath: uploadResult.filePath!,
+              type: 'IMAGE',
+              fileName: uploadResult.fileName ?? file.name,
+              mimeType: uploadResult.mimeType ?? file.type,
+              fileSizeBytes: uploadResult.fileSizeBytes ?? file.size,
+            }),
+            select: { id: true },
+          });
+          return tx.chapterPage.create({
+            data: {
+              chapterId: chapterId,
+              authorId: session.user.id,
+              imagePath: uploadResult.filePath!,
+              mediaAssetId: asset.id,
+              orderIndex: nextOrderIndex,
+              swipeDirection: chapter.book.swipeDirection,
+            },
+          });
+        });
+      } catch (error) {
+        await deleteUploadedAsset(uploadResult.filePath!);
+        throw error;
+      }
 
       await markChapterContentChanged(chapterId, chapter.bookId);
 

@@ -1,10 +1,12 @@
 // Dry run by default. Run with --apply only after reviewing the candidate count.
 require('dotenv').config();
 const { PrismaClient } = require('@prisma/client');
+const { DeleteObjectCommand, S3Client } = require('@aws-sdk/client-s3');
 const fs = require('fs/promises');
 const path = require('path');
 const db = new PrismaClient();
 const directory = path.resolve(process.env.TEXT_ASSET_DIR || path.join(process.cwd(), 'storage', 'text-assets'));
+const s3 = new S3Client({ region: process.env.AWS_REGION });
 const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 const apply = process.argv.includes('--apply');
 
@@ -32,9 +34,18 @@ async function main() {
     if (!remove) continue;
     unused++;
     if (apply && /^[a-zA-Z0-9_-]+\.webp$/.test(asset.fileName)) {
-      await fs.unlink(path.join(directory, asset.fileName)).catch(error => {
-        if (error.code !== 'ENOENT') console.error('Could not remove asset file', asset.id);
-      });
+      try {
+        await fs.unlink(path.join(directory, asset.fileName));
+      } catch (error) {
+        if (error.code === 'ENOENT') {
+          await s3.send(new DeleteObjectCommand({
+            Bucket: process.env.AWS_S3_BUCKET,
+            Key: `text-assets/${asset.fileName}`,
+          })).catch(() => console.error('Could not remove S3 asset', asset.id));
+        } else {
+          console.error('Could not remove local asset', asset.id);
+        }
+      }
     }
   }
   let orphans = 0;

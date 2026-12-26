@@ -68,18 +68,18 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-      <Card className="w-full max-w-md border border-gray-800 shadow-sm">
+    <div className="min-h-screen flex items-center justify-center bg-muted p-4">
+      <Card className="w-full max-w-md border border-border shadow-sm">
         <CardHeader className="space-y-2 text-center pb-4">
           <div className="flex justify-center mb-2">
             <div className="rounded-lg bg-primary p-3 shadow-sm">
               <BookOpen className="h-7 w-7 text-primary-foreground" />
             </div>
           </div>
-          <CardTitle className="text-2xl font-semibold text-gray-900">
+          <CardTitle className="text-2xl font-semibold text-foreground">
             Book Store Admin
           </CardTitle>
-          <CardDescription className="text-gray-500">
+          <CardDescription className="text-muted-foreground">
             Sign in to manage your books and content
           </CardDescription>
         </CardHeader>
@@ -88,7 +88,7 @@ export default function LoginPage() {
             <div className="space-y-2">
               <Label
                 htmlFor="email"
-                className="text-sm font-medium text-gray-700"
+                className="text-sm font-medium text-foreground"
               >
                 Email
               </Label>
@@ -100,13 +100,13 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 disabled={loading}
-                className="rounded border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent"
+                className="rounded border-input focus:ring-2 focus:ring-primary focus:border-transparent"
               />
             </div>
             <div className="space-y-2">
               <Label
                 htmlFor="password"
-                className="text-sm font-medium text-gray-700"
+                className="text-sm font-medium text-foreground"
               >
                 Password
               </Label>
@@ -119,12 +119,12 @@ export default function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   disabled={loading}
-                  className="rounded border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent pr-10"
+                  className="rounded border-input focus:ring-2 focus:ring-primary focus:border-transparent pr-10"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-500 hover:text-gray-700"
+                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground hover:text-foreground"
                   disabled={loading}
                 >
                   {showPassword ? (
@@ -137,17 +137,17 @@ export default function LoginPage() {
             </div>
 
             {error && (
-              <div className="rounded-lg bg-red-50/80 border border-red-200 p-3 text-sm text-red-700">
+              <div className="rounded-lg bg-red-50/80 border border-red-200 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
                 {error}
               </div>
             )}
             <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 text-sm text-gray-600">
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
                 <input
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="rounded border-gray-300"
+                  className="rounded border-input"
                 />
                 Remember me
               </label>
@@ -169,7 +169,7 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-6 text-center text-sm text-gray-500">
+          <div className="mt-6 text-center text-sm text-muted-foreground">
             Don&apos;t have an account Or Forgot password? Contact your
             administrator.
           </div>

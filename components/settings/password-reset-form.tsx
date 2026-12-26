@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Loader2 } from 'lucide-react';
+import { FormMessage } from '@/components/ui/form-message';
 
 interface PasswordResetFormProps {
   userId: string;
@@ -75,6 +76,7 @@ export function PasswordResetForm({ userId }: PasswordResetFormProps) {
         <Input
           id="currentPassword"
           type="password"
+          autoComplete="current-password"
           value={formData.currentPassword}
           onChange={(e) => setFormData({ ...formData, currentPassword: e.target.value })}
           required
@@ -87,13 +89,14 @@ export function PasswordResetForm({ userId }: PasswordResetFormProps) {
         <Input
           id="newPassword"
           type="password"
+          autoComplete="new-password"
           value={formData.newPassword}
           onChange={(e) => setFormData({ ...formData, newPassword: e.target.value })}
           required
           disabled={loading}
           minLength={6}
         />
-        <p className="text-xs text-gray-500">Must be at least 6 characters</p>
+        <p className="text-xs text-muted-foreground">Must be at least 6 characters</p>
       </div>
 
       <div className="space-y-2">
@@ -101,6 +104,7 @@ export function PasswordResetForm({ userId }: PasswordResetFormProps) {
         <Input
           id="confirmPassword"
           type="password"
+          autoComplete="new-password"
           value={formData.confirmPassword}
           onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
           required
@@ -108,19 +112,10 @@ export function PasswordResetForm({ userId }: PasswordResetFormProps) {
         />
       </div>
 
-      {error && (
-        <div className="p-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-md">
-          {error}
-        </div>
-      )}
+      {error && <FormMessage>{error}</FormMessage>}
+      {success && <FormMessage type="success">Password changed successfully.</FormMessage>}
 
-      {success && (
-        <div className="p-3 text-sm text-green-600 bg-green-50 border border-green-200 rounded-md">
-          Password changed successfully!
-        </div>
-      )}
-
-      <Button type="submit" disabled={loading}>
+      <Button className="min-h-11" type="submit" disabled={loading}>
         {loading ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import {
   Card,
@@ -83,15 +84,15 @@ export default function NewBookPage() {
 
   return (
     <div className="max-w-3xl space-y-6">
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
         <Link href="/dashboard/books">
-          <Button variant="ghost" size="icon">
+          <Button variant="ghost" size="icon" className="h-11 w-11">
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Create New Book</h1>
-          <p className="text-gray-500 mt-1">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Create New Book</h1>
+          <p className="mt-1 text-muted-foreground">
             Add a new book to your collection
           </p>
         </div>
@@ -122,9 +123,9 @@ export default function NewBookPage() {
 
             <div className="space-y-2">
               <Label htmlFor="description">Description</Label>
-              <textarea
+              <Textarea
                 id="description"
-                className="flex min-h-[120px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-[120px]"
                 placeholder="Enter book description"
                 value={formData.description}
                 onChange={(e) =>
@@ -138,45 +139,48 @@ export default function NewBookPage() {
 
             <div className="space-y-2">
               <Label>Book Type *</Label>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div role="group" aria-label="Book type" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <button
                   type="button"
+                  aria-pressed={formData.type === 'TEXT'}
                   onClick={() => setFormData({ ...formData, type: 'TEXT' })}
                   disabled={loading}
-                  className={`p-4 border-2 rounded-lg text-left transition-all ${
+                  className={`min-h-11 rounded-lg border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     formData.type === 'TEXT'
-                      ? 'border-green-600 bg-green-50'
-                      : 'border-gray-200 hover:border-gray-300'
+                      ? 'border-primary bg-primary/10'
+                      : 'border-border hover:bg-accent'
                   }`}
                 >
                   <div className="font-semibold mb-1">Text Book</div>
-                  <div className="text-sm text-gray-500">
+                  <div className="text-sm text-muted-foreground">
                     Chapters contain written text content
                   </div>
                 </button>
                 <button
                   type="button"
+                  aria-pressed={formData.type === 'IMAGE'}
                   onClick={() => setFormData({ ...formData, type: 'IMAGE' })}
                   disabled={loading}
-                  className={`p-4 border-2 rounded-lg text-left transition-all ${
+                  className={`min-h-11 rounded-lg border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     formData.type === 'IMAGE'
-                      ? 'border-green-600 bg-green-50'
-                      : 'border-gray-200 hover:border-gray-300'
+                      ? 'border-primary bg-primary/10'
+                      : 'border-border hover:bg-accent'
                   }`}
                 >
                   <div className="font-semibold mb-1">Image Book</div>
-                  <div className="text-sm text-gray-500">
+                  <div className="text-sm text-muted-foreground">
                     Chapters contain page images
                   </div>
                 </button>
                 <button
                   type="button"
+                  aria-pressed={formData.type === 'PDF'}
                   onClick={() => setFormData({ ...formData, type: 'PDF' })}
                   disabled={loading}
-                  className={`p-4 border-2 rounded-lg text-left transition-all ${formData.type === 'PDF' ? 'border-green-600 bg-green-50' : 'border-gray-200 hover:border-gray-300'}`}
+                  className={`min-h-11 rounded-lg border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${formData.type === 'PDF' ? 'border-primary bg-primary/10' : 'border-border hover:bg-accent'}`}
                 >
                   <div className="font-semibold mb-1">PDF Book</div>
-                  <div className="text-sm text-gray-500">Upload a full-book PDF</div>
+                  <div className="text-sm text-muted-foreground">Upload a full-book PDF</div>
                 </button>
               </div>
             </div>
@@ -198,60 +202,48 @@ export default function NewBookPage() {
 
             <div className="space-y-2">
               <Label>Swipe Direction *</Label>
-              <div className="grid grid-cols-2 gap-4">
+              <div role="group" aria-label="Swipe direction" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <button
                   type="button"
+                  aria-pressed={formData.swipeDirection === 'RTL'}
                   onClick={() =>
                     setFormData({ ...formData, swipeDirection: 'RTL' })
                   }
                   disabled={loading}
-                  className={`p-4 border-2 rounded-lg text-left transition-all ${
+                  className={`min-h-11 rounded-lg border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     formData.swipeDirection === 'RTL'
-                      ? 'border-green-600 bg-green-50'
-                      : 'border-gray-200 hover:border-gray-300'
+                      ? 'border-primary bg-primary/10'
+                      : 'border-border hover:bg-accent'
                   }`}
                 >
                   <div className="font-semibold mb-1">Right to Left (RTL)</div>
-                  <div className="text-sm text-gray-500">
+                  <div className="text-sm text-muted-foreground">
                     For Arabic, Hebrew, and other RTL languages
                   </div>
                 </button>
                 <button
                   type="button"
+                  aria-pressed={formData.swipeDirection === 'LTR'}
                   onClick={() =>
                     setFormData({ ...formData, swipeDirection: 'LTR' })
                   }
                   disabled={loading}
-                  className={`p-4 border-2 rounded-lg text-left transition-all ${
+                  className={`min-h-11 rounded-lg border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     formData.swipeDirection === 'LTR'
-                      ? 'border-green-600 bg-green-50'
-                      : 'border-gray-200 hover:border-gray-300'
+                      ? 'border-primary bg-primary/10'
+                      : 'border-border hover:bg-accent'
                   }`}
                 >
                   <div className="font-semibold mb-1">Left to Right (LTR)</div>
-                  <div className="text-sm text-gray-500">
+                  <div className="text-sm text-muted-foreground">
                     For English, Amharic, and other LTR languages
                   </div>
                 </button>
               </div>
             </div>
 
-            <div className="flex items-center space-x-2">
-              {/* Hide this input */}
-              <input
-                type="hidden"
-                id="isBundled"
-                checked={formData.isBundled}
-                onChange={(e) =>
-                  setFormData({ ...formData, isBundled: e.target.checked })
-                }
-                disabled={loading}
-                className="h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
-              />
-            </div>
-
-            <div className="flex gap-3 pt-4 border-t">
-              <Button type="submit" disabled={loading}>
+            <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row">
+              <Button className="min-h-11" type="submit" disabled={loading}>
                 {loading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -262,7 +254,7 @@ export default function NewBookPage() {
                 )}
               </Button>
               <Link href="/dashboard/books">
-                <Button type="button" variant="outline" disabled={loading}>
+                <Button className="min-h-11" type="button" variant="outline" disabled={loading}>
                   Cancel
                 </Button>
               </Link>

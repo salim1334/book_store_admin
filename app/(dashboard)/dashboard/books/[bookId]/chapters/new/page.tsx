@@ -60,13 +60,13 @@ export default function NewChapterPage() {
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         <Link href={`/dashboard/books/${bookId}`}>
-          <Button variant="ghost" size="icon">
+          <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0">
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Add New Chapter</h1>
-          <p className="text-gray-500 mt-1">Create a new chapter for your book</p>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Add New Chapter</h1>
+          <p className="mt-1 text-muted-foreground">Create a new chapter for your book</p>
         </div>
       </div>
 
@@ -85,15 +85,14 @@ export default function NewChapterPage() {
                 onChange={(e) => setTitle(e.target.value)}
                 required
                 disabled={loading}
-                autoFocus
               />
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-muted-foreground">
                 Give your chapter a descriptive title
               </p>
             </div>
 
-            <div className="flex gap-3 pt-4">
-              <Button type="submit" disabled={loading}>
+            <div className="flex flex-col gap-3 pt-4 sm:flex-row">
+              <Button className="min-h-11" type="submit" disabled={loading}>
                 {loading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -104,7 +103,7 @@ export default function NewChapterPage() {
                 )}
               </Button>
               <Link href={`/dashboard/books/${bookId}`}>
-                <Button type="button" variant="outline" disabled={loading}>
+                <Button className="min-h-11" type="button" variant="outline" disabled={loading}>
                   Cancel
                 </Button>
               </Link>
@@ -113,10 +112,10 @@ export default function NewChapterPage() {
         </CardContent>
       </Card>
 
-      <Card className="max-w-2xl border-blue-200 bg-blue-50">
+      <Card className="max-w-2xl border-primary/20 bg-primary/5">
         <CardContent className="pt-6">
-          <h3 className="font-medium text-blue-900 mb-2">What happens next?</h3>
-          <ul className="text-sm text-blue-800 space-y-1">
+          <h3 className="mb-2 font-medium">What happens next?</h3>
+          <ul className="space-y-1 text-sm text-muted-foreground">
             <li>• The chapter will be created and added to your book</li>
             <li>• You'll be redirected to the chapter editor to add content</li>
             <li>• You can add text, images, or audio depending on your book type</li>

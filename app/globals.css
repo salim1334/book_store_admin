@@ -97,12 +97,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d1d5db;
+  background: var(--border);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #9ca3af;
+  background: var(--muted-foreground);
 }
 
 /* Utility classes */
@@ -170,5 +170,36 @@
   }
   html {
     @apply font-sans font-medium;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .touch-visible-controls {
+    opacity: 1 !important;
+  }
+}
+
+.mobile-safe-area-header {
+  height: calc(4rem + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+}
+
+.mobile-safe-area-bottom {
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+}
+
+.mobile-safe-area-content {
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 768px) {
+  .mobile-safe-area-content {
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 1280px) {
+  .mobile-safe-area-content {
+    padding-bottom: calc(2rem + env(safe-area-inset-bottom));
   }
 }

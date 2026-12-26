@@ -1,12 +1,12 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import Link from 'next/link';
 import {
   DndContext,
   closestCenter,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   DragEndEvent,
@@ -28,6 +28,9 @@ import { RichPageEditor } from './rich-text/rich-page-editor';
 import { RichPreview } from './rich-text/rich-preview';
 import type { RichDocument } from '@/lib/rich-text/document';
 import { Card, CardContent } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { UploadFeedback } from '@/components/ui/upload-feedback';
+import { MediaAssetPicker, type PickableMediaAsset } from '@/components/media/media-asset-picker';
 import {
   Trash2,
   Plus,
@@ -47,7 +50,6 @@ import {
 import {
   xhrUpload,
   formatBytes,
-  formatEta,
   type UploadProgress,
 } from '@/lib/upload/xhr-upload';
 
@@ -57,6 +59,7 @@ interface Page {
   documentJson?: unknown;
   content?: string;
   imagePath?: string;
+  mediaAssetId?: string | null;
   orderIndex: number;
   audioStartTime?: number | null;
   audioEndTime?: number | null;
@@ -67,6 +70,8 @@ interface PageManagerProps {
   pages: Page[];
   chapterId: string;
   bookId: string;
+  bookTitle?: string;
+  chapterTitle?: string;
   bookStatus?: string;
   onEditingChange?: (editing: boolean) => void;
   hasAudio: boolean;
@@ -88,14 +93,14 @@ function renderContentPreview(content?: string) {
   return lines.map((line, i) => {
     if (line.startsWith('## ')) {
       return (
-        <p key={i} className="text-base font-semibold text-gray-800">
+        <p key={i} className="text-base font-semibold text-foreground">
           {line.slice(3)}
         </p>
       );
     }
     if (line.startsWith('# ')) {
       return (
-        <p key={i} className="text-xl font-bold text-gray-900">
+        <p key={i} className="text-xl font-bold text-foreground">
           {line.slice(2)}
         </p>
       );
@@ -149,6 +154,8 @@ export function PageManager({
   pages: initialPages,
   chapterId,
   bookId,
+  bookTitle,
+  chapterTitle,
   bookStatus,
   onEditingChange,
   hasAudio,
@@ -159,6 +166,7 @@ export function PageManager({
   const [pages, setPages] = useState<Page[]>(initialPages);
   const [loading, setLoading] = useState<string | null>(null);
   const [editingPageId, setEditingPageId] = useState<string | null>(null);
+  const [focusModeActive, setFocusModeActive] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<
     (UploadProgress & { label: string }) | null
   >(null);
@@ -170,7 +178,8 @@ export function PageManager({
   const audioPlayerRef = useRef<HTMLAudioElement>(null);
 
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 5 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
@@ -336,46 +345,31 @@ export function PageManager({
     }
   };
 
-  const handleDeletePage = (pageId: string) => {
-    if (editingPageId) { toast.error('Finish editing the current page first.'); return; }
-    toast('Are you sure you want to delete this page?', {
-      action: {
-        label: 'Delete',
-        onClick: async () => {
-          setLoading(pageId);
-          try {
-            const response = await fetch(
-              `/api/chapters/${chapterId}/pages/${pageId}`,
-              {
-                method: 'DELETE',
-              },
-            );
-
-            if (response.ok) {
-              const updatedPages = pages.filter((p) => p.id !== pageId);
-              setPages(updatedPages);
-              notifyParent(updatedPages);
-              toast.success('Page deleted successfully.');
-            } else {
-              const error = await response.json();
-              toast.error(error.error || 'Failed to delete page');
-            }
-          } catch (error) {
-            console.error('Error deleting page:', error);
-            toast.error('An error occurred');
-          } finally {
-            setLoading(null);
-          }
-        },
-      },
-      cancel: {
-        label: 'Cancel',
-        onClick: () => {},
-      },
-      classNames: {
-        actionButton: 'bg-red-600 text-white',
-      },
-    });
+  const handleDeletePage = async (pageId: string) => {
+    if (editingPageId) {
+      toast.error('Finish editing the current page first.');
+      return false;
+    }
+    setLoading(pageId);
+    try {
+      const response = await fetch(`/api/chapters/${chapterId}/pages/${pageId}`, { method: 'DELETE' });
+      if (response.ok) {
+        const updatedPages = pages.filter((p) => p.id !== pageId);
+        setPages(updatedPages);
+        notifyParent(updatedPages);
+        toast.success('Page moved to Archive.');
+        return true;
+      }
+      const error = await response.json();
+      toast.error(error.error || 'Failed to delete page');
+      return false;
+    } catch (error) {
+      console.error('Error deleting page:', error);
+      toast.error('An error occurred');
+      return false;
+    } finally {
+      setLoading(null);
+    }
   };
 
   const handleDragEnd = async (event: DragEndEvent) => {
@@ -453,7 +447,7 @@ export function PageManager({
     });
 
     try {
-      const updatedPage = await xhrUpload<{ imagePath: string }>({
+      const updatedPage = await xhrUpload<{ imagePath: string; mediaAssetId?: string | null }>({
         method: 'PATCH',
         endpoint: `/api/chapters/${chapterId}/pages/${pageId}`,
         file,
@@ -462,7 +456,7 @@ export function PageManager({
         onProgress: (p) => setUploadProgress({ ...p, label: file.name }),
       });
       const updatedPages = pages.map((p) =>
-        p.id === pageId ? { ...p, imagePath: updatedPage.imagePath } : p,
+        p.id === pageId ? { ...p, imagePath: updatedPage.imagePath, mediaAssetId: updatedPage.mediaAssetId } : p,
       );
       setPages(updatedPages);
       notifyParent(updatedPages);
@@ -481,6 +475,35 @@ export function PageManager({
     }
   };
 
+  const handleUseLibraryImage = async (asset: PickableMediaAsset, pageId?: string) => {
+    clearUploadFeedback();
+    const loadingKey = pageId ?? 'add-image';
+    setLoading(loadingKey);
+    try {
+      const response = await fetch(`/api/media-assets/${asset.id}/use`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'chapter-page', chapterId, ...(pageId && { pageId }) }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not use this image.');
+      const selectedPage = result as Page;
+      const updatedPages = pageId
+        ? pages.map((page) => page.id === pageId ? { ...page, ...selectedPage } : page)
+        : [...pages, selectedPage].sort((first, second) => first.orderIndex - second.orderIndex);
+      setPages(updatedPages);
+      notifyParent(updatedPages);
+      toast.success(pageId ? 'Page image replaced from your library.' : 'Page added from your library.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not use this image.';
+      setUploadError({ message, guideHref: '/dashboard/guide#preparing-images' });
+      toast.error(message);
+      throw error;
+    } finally {
+      setLoading(null);
+    }
+  };
+
   const startEditing = (page: Page) => {
     if (editingPageId && editingPageId !== page.id) {
       toast.error('Finish editing the current page first.');
@@ -493,54 +516,17 @@ export function PageManager({
   if (pages.length === 0) {
     return (
       <div className="space-y-4">
-        {uploadError && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-4">
-            <p className="text-sm font-medium text-red-800">
-              {uploadError.message}
-            </p>
-            <p className="mt-1 text-sm text-red-700">
-              Try compressing or re-exporting the file, then{' '}
-              <Link href={uploadError.guideHref} className="underline">
-                check the Content Guide
-              </Link>{' '}
-              for recommended tools and tips.
-            </p>
-          </div>
-        )}
+        <UploadFeedback progress={uploadProgress} error={uploadError} defaultLabel="Uploading images..." />
 
-        {uploadProgress && (
-          <div className="rounded-lg border p-4 space-y-2">
-            <div className="flex items-center justify-between text-sm">
-              <span className="font-medium truncate">
-                {uploadProgress.label}
-              </span>
-              <span className="text-gray-500">{uploadProgress.percent}%</span>
-            </div>
-            <div className="h-2 w-full rounded-full bg-gray-200 overflow-hidden">
-              <div
-                className="h-full bg-emerald-500 rounded-full transition-all"
-                style={{ width: `${uploadProgress.percent}%` }}
-              />
-            </div>
-            <div className="flex items-center justify-between text-xs text-gray-500">
-              <span>
-                {formatBytes(uploadProgress.loaded)} /{' '}
-                {formatBytes(uploadProgress.total)}
-              </span>
-              <span>~{formatEta(uploadProgress.etaSeconds)} left</span>
-            </div>
-          </div>
-        )}
-
-        <div className="text-center py-8 border-2 border-dashed rounded-lg">
+        <div className="rounded-lg border-2 border-dashed px-4 py-8 text-center">
           {bookType === 'TEXT' ? (
             <>
-              <FileText className="mx-auto h-10 w-10 text-gray-400" />
-              <p className="mt-2 text-sm text-gray-500">No pages yet</p>
+              <FileText className="mx-auto h-10 w-10 text-muted-foreground" />
+              <p className="mt-2 text-sm text-muted-foreground">No pages yet</p>
               <Button
+                className="mt-4 min-h-11"
                 onClick={handleAddPage}
                 disabled={loading === 'add-text'}
-                className="mt-4"
               >
                 {loading === 'add-text' ? (
                   <>
@@ -555,12 +541,12 @@ export function PageManager({
             </>
           ) : (
             <>
-              <ImageIcon className="mx-auto h-10 w-10 text-gray-400" />
-              <p className="mt-2 text-sm text-gray-500">No images yet</p>
-              <p className="text-xs text-gray-400 mt-1">
+              <ImageIcon className="mx-auto h-10 w-10 text-muted-foreground" />
+              <p className="mt-2 text-sm text-muted-foreground">No images yet</p>
+              <p className="text-xs text-muted-foreground mt-1">
                 Supported formats: {supportedImageLabels} (max {maxImageLabel})
               </p>
-              <p className="text-xs text-gray-400 mt-2">
+              <p className="text-xs text-muted-foreground mt-2">
                 Tip: If your files are big, enable optimization below to resize
                 and compress automatically on upload.
               </p>
@@ -570,23 +556,22 @@ export function PageManager({
                   type="checkbox"
                   checked={optimizeImages}
                   onChange={(e) => setOptimizeImages(e.target.checked)}
-                  className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                  className="h-4 w-4 rounded border-input text-emerald-600 focus:ring-emerald-500"
                 />
                 <Label
                   htmlFor="optimize-images-empty"
-                  className="text-xs text-gray-500 font-normal cursor-pointer"
+                  className="text-xs text-muted-foreground font-normal cursor-pointer"
                 >
                   Optimize images on upload
                 </Label>
               </div>
-              <label htmlFor="first-image-upload" className="inline-block mt-3">
-                <Button
-                  onClick={() =>
-                    document.getElementById('first-image-upload')?.click()
-                  }
-                  disabled={loading === 'add-image'}
-                  type="button"
-                >
+              <Button
+                className="mt-3 min-h-11"
+                aria-label="Upload first page images"
+                onClick={() => document.getElementById('first-image-upload')?.click()}
+                disabled={loading === 'add-image'}
+                type="button"
+              >
                   {loading === 'add-image' ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />{' '}
@@ -597,16 +582,24 @@ export function PageManager({
                       <Upload className="mr-2 h-4 w-4" /> Upload First Images
                     </>
                   )}
-                </Button>
-                <input
-                  id="first-image-upload"
-                  type="file"
-                  accept={acceptImageTypes}
-                  multiple
-                  onChange={handleImageUpload}
-                  className="hidden"
+              </Button>
+              <div className="mt-2 flex justify-center">
+                <MediaAssetPicker
+                  type="IMAGE"
+                  disabled={loading === 'add-image'}
+                  onSelect={(asset) => handleUseLibraryImage(asset)}
                 />
-              </label>
+              </div>
+              <input
+                id="first-image-upload"
+                type="file"
+                accept={acceptImageTypes}
+                multiple
+                onChange={handleImageUpload}
+                aria-label="Choose first page images"
+                tabIndex={-1}
+                className="sr-only"
+              />
             </>
           )}
         </div>
@@ -616,46 +609,11 @@ export function PageManager({
 
   return (
     <div className="space-y-4">
-      {uploadError && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4">
-          <p className="text-sm font-medium text-red-800">
-            {uploadError.message}
-          </p>
-          <p className="mt-1 text-sm text-red-700">
-            Try compressing or re-exporting the file, then{' '}
-            <Link href={uploadError.guideHref} className="underline">
-              check the Content Guide
-            </Link>{' '}
-            for recommended tools and tips.
-          </p>
-        </div>
-      )}
-
-      {uploadProgress && (
-        <div className="rounded-lg border p-4 space-y-2">
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-medium truncate">{uploadProgress.label}</span>
-            <span className="text-gray-500">{uploadProgress.percent}%</span>
-          </div>
-          <div className="h-2 w-full rounded-full bg-gray-200 overflow-hidden">
-            <div
-              className="h-full bg-emerald-500 rounded-full transition-all"
-              style={{ width: `${uploadProgress.percent}%` }}
-            />
-          </div>
-          <div className="flex items-center justify-between text-xs text-gray-500">
-            <span>
-              {formatBytes(uploadProgress.loaded)} /{' '}
-              {formatBytes(uploadProgress.total)}
-            </span>
-            <span>~{formatEta(uploadProgress.etaSeconds)} left</span>
-          </div>
-        </div>
-      )}
+      <UploadFeedback progress={uploadProgress} error={uploadError} defaultLabel="Uploading images..." />
 
       {hasAudio && audioPath && (
-        <div className="rounded-lg border bg-gray-50 p-3 space-y-2">
-          <p className="text-xs text-gray-600">
+        <div className="rounded-lg border bg-muted p-3 space-y-2">
+          <p className="text-xs text-muted-foreground">
             Timing helper: play or pause the audio at the right moment, then use
             the <Timer className="inline h-3 w-3" /> buttons on each page to
             capture the current position.
@@ -688,34 +646,41 @@ export function PageManager({
                         <CardContent className="pt-6">
                           <div className="flex items-start justify-between mb-3">
                             <div className="flex items-center gap-2">
-                              <span
+                              <button
+                                type="button"
                                 {...attributes}
                                 {...listeners}
-                                className="cursor-move text-gray-400 hover:text-gray-600"
+                                className="inline-flex h-11 w-11 touch-none select-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-grab active:cursor-grabbing"
                                 title="Drag to reorder"
+                                aria-label={`Reorder page ${index + 1}`}
                               >
                                 <GripVertical className="h-4 w-4" />
-                              </span>
-                              <h4 className="font-medium text-sm text-gray-700">
+                              </button>
+                              <h4 className="font-medium text-sm text-foreground">
                                 Page {index + 1}
                               </h4>
                             </div>
                             <div className="flex items-center gap-2">
-                              {editingPageId !== page.id && <Button type="button" variant="outline" size="sm"
+                              {editingPageId !== page.id && <Button className="min-h-11" type="button" variant="outline" size="sm"
                                 onClick={() => startEditing(page)}>Edit</Button>}
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleDeletePage(page.id)}
-                                disabled={loading === page.id}
-                                className="text-red-600 hover:text-red-700"
-                              >
-                                {loading === page.id ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <Trash2 className="h-4 w-4" />
+                              <ConfirmDialog
+                                title={`Delete page ${index + 1}?`}
+                                description="This moves the page to Archive. You can restore it later."
+                                confirmLabel="Move to Archive"
+                                destructive
+                                onConfirm={() => handleDeletePage(page.id)}
+                                trigger={(
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={loading === page.id || Boolean(editingPageId)}
+                                    className="min-h-11 min-w-11 text-destructive hover:text-destructive"
+                                    aria-label={`Delete page ${index + 1}`}
+                                  >
+                                    {loading === page.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                                  </Button>
                                 )}
-                              </Button>
+                              />
                             </div>
                           </div>
 
@@ -724,8 +689,21 @@ export function PageManager({
                               page={{ ...page, version: page.version ?? 1 }}
                               chapterId={chapterId}
                               bookId={bookId}
+                              bookTitle={bookTitle}
+                              chapterTitle={chapterTitle}
+                              pageNumber={index + 1}
+                              pageCount={pages.length}
+                              previousPageId={pages[index - 1]?.id}
+                              nextPageId={pages[index + 1]?.id}
+                              focusModeActive={focusModeActive}
+                              onFocusModeChange={setFocusModeActive}
+                              onNavigatePage={setEditingPageId}
                               autoSave={bookStatus !== 'PUBLISHED'}
-                              onClose={() => { setEditingPageId(null); onEditingChange?.(false); }}
+                              onClose={() => {
+                                setFocusModeActive(false);
+                                setEditingPageId(null);
+                                onEditingChange?.(false);
+                              }}
                               onDiscard={() => {
                                 void (async () => {
                                   try {
@@ -737,6 +715,7 @@ export function PageManager({
                                     );
                                     setPages(refreshed); notifyParent(refreshed);
                                   } catch { toast.error('Reload the chapter to see the latest saved pages.'); }
+                                  setFocusModeActive(false);
                                   setEditingPageId(null); onEditingChange?.(false);
                                 })();
                               }}
@@ -748,8 +727,17 @@ export function PageManager({
                             />
                           ) : (
                             <div
-                              className="prose prose-sm max-w-none cursor-pointer hover:bg-gray-50 p-3 rounded border"
+                              role="button"
+                              tabIndex={0}
+                              aria-label={`Edit page ${index + 1}`}
+                              className="prose prose-sm max-w-none cursor-pointer rounded border p-3 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               onClick={() => startEditing(page)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter' || event.key === ' ') {
+                                  event.preventDefault();
+                                  startEditing(page);
+                                }
+                              }}
                             >
                               {page.documentJson
                                 ? <RichPreview doc={(page.documentJson as RichDocument).doc} />
@@ -888,27 +876,29 @@ export function PageManager({
                   <SortablePage key={page.id} id={page.id} className="group">
                     {({ attributes, listeners }) => (
                       <div className="relative">
-                        <div className="aspect-3/4 bg-gray-100 rounded-lg border overflow-hidden">
+                        <div className="aspect-3/4 bg-muted rounded-lg border overflow-hidden">
                           <img
                             src={page.imagePath}
                             alt={`Page ${index + 1}`}
                             className="w-full h-full object-cover"
                           />
                         </div>
-                        <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex flex-wrap justify-end gap-1 max-w-[calc(100%-0.5rem)]">
-                          <span
+                        <div className="touch-visible-controls absolute top-2 right-2 opacity-100 transition-opacity flex flex-wrap justify-end gap-1 max-w-[calc(100%-0.5rem)] md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+                          <button
+                            type="button"
                             {...attributes}
                             {...listeners}
-                            className="cursor-move inline-flex items-center justify-center h-8 w-8 rounded-md border bg-white text-gray-500 hover:text-gray-700"
+                            className="inline-flex h-11 w-11 touch-none select-none items-center justify-center rounded-md border bg-background text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-grab active:cursor-grabbing"
                             title="Drag to reorder"
+                            aria-label={`Reorder page ${index + 1}`}
                           >
-                            <GripVertical className="h-3 w-3" />
-                          </span>
-                          <label htmlFor={`replace-${page.id}`}>
-                            <Button
+                            <GripVertical className="h-4 w-4" />
+                          </button>
+                          <Button
                               variant="outline"
                               size="sm"
-                              className="bg-white"
+                              className="h-11 min-w-11 bg-background"
+                              aria-label={`Replace image on page ${index + 1}`}
                               onClick={() =>
                                 document
                                   .getElementById(`replace-${page.id}`)
@@ -918,11 +908,17 @@ export function PageManager({
                               type="button"
                             >
                               {loading === page.id ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
+                                <Loader2 className="h-4 w-4 animate-spin" />
                               ) : (
-                                <Upload className="h-3 w-3" />
+                                <Upload className="h-4 w-4" />
                               )}
-                            </Button>
+                          </Button>
+                            <MediaAssetPicker
+                              type="IMAGE"
+                              triggerLabel="Library"
+                              disabled={loading === page.id}
+                              onSelect={(asset) => handleUseLibraryImage(asset, page.id)}
+                            />
                             <input
                               id={`replace-${page.id}`}
                               type="file"
@@ -934,20 +930,30 @@ export function PageManager({
                                 }
                                 e.target.value = '';
                               }}
-                              className="hidden"
+                              aria-label={`Choose replacement image for page ${index + 1}`}
+                              tabIndex={-1}
+                              className="sr-only"
                             />
-                          </label>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="bg-white"
-                            onClick={() => handleDeletePage(page.id)}
-                            disabled={loading === page.id}
-                          >
-                            <Trash2 className="h-3 w-3 text-red-600" />
-                          </Button>
+                          <ConfirmDialog
+                            title={`Delete page ${index + 1}?`}
+                            description="This moves the page to Archive. You can restore it later."
+                            confirmLabel="Move to Archive"
+                            destructive
+                            onConfirm={() => handleDeletePage(page.id)}
+                            trigger={(
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-11 min-w-11 bg-background text-destructive hover:text-destructive"
+                                disabled={loading === page.id}
+                                aria-label={`Delete page ${index + 1}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
+                          />
                         </div>
-                        <p className="text-xs text-gray-500 mt-1 text-center">
+                        <p className="text-xs text-muted-foreground mt-1 text-center">
                           Page {index + 1}
                         </p>
                         {hasAudio && (
@@ -973,14 +979,15 @@ export function PageManager({
                                       e.target.value,
                                     )
                                   }
-                                  className="h-8 text-xs"
+                                  className="h-11 text-sm"
                                 />
                                 {audioPath && (
                                   <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="h-8 px-2"
+                                    className="h-11 w-11 px-0"
+                                    aria-label={`Set page ${index + 1} start time from audio position`}
                                     title="Set from player position"
                                     onClick={() =>
                                       setTimeFromPlayer(
@@ -1015,14 +1022,15 @@ export function PageManager({
                                       e.target.value,
                                     )
                                   }
-                                  className="h-8 text-xs"
+                                  className="h-11 text-sm"
                                 />
                                 {audioPath && (
                                   <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="h-8 px-2"
+                                    className="h-11 w-11 px-0"
+                                    aria-label={`Set page ${index + 1} end time from audio position`}
                                     title="Set from player position"
                                     onClick={() =>
                                       setTimeFromPlayer(page.id, 'audioEndTime')
@@ -1043,17 +1051,17 @@ export function PageManager({
             </SortableContext>
           </DndContext>
 
-          <div className="flex items-center gap-2 text-sm">
+          <div className="flex min-h-11 items-center gap-3 text-sm">
             <input
               id="optimize-images"
               type="checkbox"
               checked={optimizeImages}
               onChange={(e) => setOptimizeImages(e.target.checked)}
-              className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+              className="h-4 w-4 rounded border-input text-emerald-600 focus:ring-emerald-500"
             />
             <Label
               htmlFor="optimize-images"
-              className="text-xs text-gray-500 font-normal cursor-pointer"
+              className="text-xs text-muted-foreground font-normal cursor-pointer"
             >
               Optimize images on upload (resize to{' '}
               {uploadLimits.imageOptimizeMaxWidth}×
@@ -1062,15 +1070,15 @@ export function PageManager({
             </Label>
           </div>
 
-          <label htmlFor="add-image-upload">
-            <Button
+          <Button
               onClick={() =>
                 document.getElementById('add-image-upload')?.click()
               }
               disabled={loading === 'add-image'}
               variant="outline"
-              className="w-full"
+              className="min-h-11 w-full"
               type="button"
+              aria-label="Add page images"
             >
               {loading === 'add-image' ? (
                 <>
@@ -1081,16 +1089,22 @@ export function PageManager({
                   <Plus className="mr-2 h-4 w-4" /> Add Images
                 </>
               )}
-            </Button>
-            <input
-              id="add-image-upload"
-              type="file"
-              accept={acceptImageTypes}
-              multiple
-              onChange={handleImageUpload}
-              className="hidden"
-            />
-          </label>
+          </Button>
+          <MediaAssetPicker
+            type="IMAGE"
+            disabled={loading === 'add-image'}
+            onSelect={(asset) => handleUseLibraryImage(asset)}
+          />
+          <input
+            id="add-image-upload"
+            type="file"
+            accept={acceptImageTypes}
+            multiple
+            onChange={handleImageUpload}
+            aria-label="Choose page images"
+            tabIndex={-1}
+            className="sr-only"
+          />
         </>
       )}
     </div>

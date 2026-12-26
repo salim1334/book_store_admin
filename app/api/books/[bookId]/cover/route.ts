@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
-import { uploadImage, deleteFile } from '@/lib/file-upload';
+import { uploadImage } from '@/lib/file-upload';
+import { deleteUploadedAsset, mediaAssetCreateData } from '@/lib/media-assets';
 
 export async function POST(
   request: NextRequest,
@@ -33,26 +34,42 @@ export async function POST(
       return NextResponse.json({ error: 'Image file is required' }, { status: 400 });
     }
 
-    // Delete old cover image if it exists
-    if (book.coverImage) {
-      await deleteFile(book.coverImage);
-    }
-
     // Upload new image
     const uploadResult = await uploadImage(file, bookId, 'cover');
     if (!uploadResult.success) {
       return NextResponse.json({ error: uploadResult.error }, { status: 400 });
     }
 
-    // Update book with new cover image path
-    const updatedBook = await prisma.book.update({
-      where: { id: bookId },
-      data: {
-        coverImage: uploadResult.filePath!,
-        version: { increment: 1 },
-        ...(book.status === 'PUBLISHED' && { status: 'UNPUBLISHED_CHANGES' }),
-      },
-    });
+    let updatedBook;
+    try {
+      updatedBook = await prisma.$transaction(async (tx) => {
+        const asset = await tx.mediaAsset.create({
+          data: mediaAssetCreateData({
+            ownerId: book.authorId,
+            filePath: uploadResult.filePath!,
+            type: 'IMAGE',
+            fileName: uploadResult.fileName ?? file.name,
+            mimeType: uploadResult.mimeType ?? file.type,
+            fileSizeBytes: uploadResult.fileSizeBytes ?? file.size,
+          }),
+          select: { id: true },
+        });
+        return tx.book.update({
+          where: { id: bookId },
+          data: {
+            coverImage: uploadResult.filePath!,
+            coverAssetId: asset.id,
+            version: { increment: 1 },
+            ...(book.status === 'PUBLISHED' && { status: 'UNPUBLISHED_CHANGES' }),
+          },
+        });
+      });
+    } catch (error) {
+      await deleteUploadedAsset(uploadResult.filePath!);
+      throw error;
+    }
+
+    if (book.coverImage) await deleteUploadedAsset(book.coverImage);
 
     return NextResponse.json({
       coverImage: updatedBook.coverImage,

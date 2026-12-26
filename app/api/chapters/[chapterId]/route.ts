@@ -22,14 +22,15 @@ export async function GET(
       include: {
         book: true,
         pages: {
+          where: { deletedAt: null },
           orderBy: { orderIndex: 'asc' },
         },
-        texts: true,
+        texts: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
         audios: true,
       },
     });
 
-    if (!chapter) {
+    if (!chapter || chapter.deletedAt || chapter.book.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
 
@@ -67,7 +68,7 @@ export async function PUT(
       include: { book: true },
     });
 
-    if (!chapter) {
+    if (!chapter || chapter.deletedAt || chapter.book.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
 
@@ -109,7 +110,7 @@ export async function PUT(
 
       if (newChapter.book.type === 'TEXT') {
         const existingPages = await tx.chapterText.findMany({
-          where: { chapterId },
+          where: { chapterId, deletedAt: null },
         });
         const existingById = new Map(existingPages.map(page => [page.id, page]));
         if (incomingPageIds.size !== pages.length ||
@@ -128,7 +129,10 @@ export async function PUT(
         );
 
         for (const page of pagesToDelete) {
-          const deleted = await tx.chapterText.deleteMany({ where: { id: page.id, chapterId, version: page.version } });
+          const deleted = await tx.chapterText.updateMany({
+            where: { id: page.id, chapterId, version: page.version, deletedAt: null },
+            data: { deletedAt: new Date(), version: { increment: 1 } },
+          });
           if (!deleted.count) throw new RichTextError('A page changed. Reload before saving.', 409);
         }
 
@@ -149,14 +153,17 @@ export async function PUT(
         }
       } else if (newChapter.book.type === 'IMAGE') {
         const existingPages = await tx.chapterPage.findMany({
-          where: { chapterId },
+          where: { chapterId, deletedAt: null },
         });
         const pagesToDelete = existingPages.filter(
           (p) => !incomingPageIds.has(p.id),
         );
 
         for (const page of pagesToDelete) {
-          await tx.chapterPage.delete({ where: { id: page.id } });
+          await tx.chapterPage.update({
+            where: { id: page.id },
+            data: { deletedAt: new Date(), version: { increment: 1 } },
+          });
         }
 
         for (let i = 0; i < pages.length; i++) {
@@ -177,6 +184,7 @@ export async function PUT(
               orderIndex: i,
               audioStartTime: hasAudio ? pageData.audioStartTime : null,
               audioEndTime: hasAudio ? pageData.audioEndTime : null,
+              deletedAt: null,
             },
           });
         }
@@ -225,8 +233,8 @@ export async function PUT(
       where: { id: chapterId },
       include: {
         book: true,
-        pages: { orderBy: { orderIndex: 'asc' } },
-        texts: { orderBy: { orderIndex: 'asc' } },
+        pages: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
+        texts: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
         audios: true,
       },
     });
@@ -259,7 +267,7 @@ export async function PATCH(
       include: { book: true },
     });
 
-    if (!chapter) {
+    if (!chapter || chapter.deletedAt || chapter.book.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
 
@@ -321,7 +329,7 @@ export async function DELETE(
       include: { book: true },
     });
 
-    if (!chapter) {
+    if (!chapter || chapter.deletedAt || chapter.book.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
 
@@ -352,7 +360,7 @@ export async function DELETE(
       });
     }
 
-    return NextResponse.json({ message: 'Chapter deleted successfully' });
+    return NextResponse.json({ message: 'Chapter moved to Archive' });
   } catch (error) {
     console.error('Error deleting chapter:', error);
     return NextResponse.json(

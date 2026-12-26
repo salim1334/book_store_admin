@@ -6,6 +6,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import Link from 'next/link';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormMessage } from '@/components/ui/form-message';
+import { LoadingState } from '@/components/ui/loading-state';
+import { Tags } from 'lucide-react';
 
 type Category = {
   id: string; nameAm: string; nameAr: string; nameEn: string;
@@ -51,31 +56,25 @@ export function CategoryManager() {
       setEditing(null);
       toast.success('Categories updated.');
       await load();
+      return true;
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Category operation failed.';
       setError(message);
       toast.error(message);
+      return false;
     }
     finally { setBusy(false); }
-  }
-
-  function confirmDelete(item: Category) {
-    toast('Delete "' + item.nameEn + '"?', {
-      description: 'This removes the category permanently.',
-      duration: 10000,
-      action: { label: 'Delete', onClick: () => void mutate('/api/categories/' + item.id, 'DELETE') },
-      cancel: { label: 'Cancel', onClick: () => {} },
-    });
   }
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div><h1 className="text-3xl font-bold">Book categories</h1>
         <p className="text-muted-foreground">Manage categories available to authors and readers.</p></div>
-      <Button disabled={busy} onClick={() => start()}>Add category</Button>
+      <Button className="min-h-11" disabled={busy} onClick={() => start()}>Add category</Button>
     </div>
-    {error && <div role="alert" className="rounded border border-red-300 p-3 text-red-700">
-      {error} <button className="underline" onClick={() => void load()}>Reload list</button>
+    {error && <div className="flex flex-wrap items-center gap-3">
+      <FormMessage className="flex-1">{error}</FormMessage>
+      <Button variant="outline" onClick={() => void load()}>Reload list</Button>
     </div>}
     <Link className="text-sm underline" href="/dashboard/categories/review">Review unassigned books</Link>
     {editing && <form className="space-y-4 rounded-lg border p-4" onSubmit={(e) => {
@@ -93,10 +92,20 @@ export function CategoryManager() {
         <Input id="sortOrder" type="number" min={0} max={1000000} required value={fields.sortOrder}
           onChange={(e) => setFields({ ...fields, sortOrder: Number(e.target.value) })} />
       </div>
-      <div className="flex gap-2"><Button disabled={busy} type="submit">Save</Button>
-        <Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button></div>
+      <div className="flex flex-wrap gap-2"><Button className="min-h-11" disabled={busy} type="submit">Save</Button>
+        <Button className="min-h-11" type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button></div>
     </form>}
-    {loading && <p>Loading categories…</p>}
+    {loading && <LoadingState label="Loading categories..." />}
+    {!loading && !error && items.length === 0 && (
+      <div className="rounded-lg border">
+        <EmptyState
+          icon={<Tags className="h-8 w-8" />}
+          title="No categories yet"
+          description="Add a category to help authors organize their books."
+          action={<Button onClick={() => start()}>Add category</Button>}
+        />
+      </div>
+    )}
     <div className="space-y-2">{items.map((item) => <div key={item.id}
       className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
       <div><div className="font-semibold" dir="auto">{item.nameEn} · {item.nameAm} · {item.nameAr}</div>
@@ -104,12 +113,20 @@ export function CategoryManager() {
           <Link className="underline" href={'/dashboard/categories/review?categoryId=' + encodeURIComponent(item.id)}>{item._count.books} books</Link>
         </div></div>
       {!item.isSystem && <div className="flex gap-2">
-        <Button variant="outline" disabled={busy} onClick={() => start(item)}>Edit</Button>
-        <Button variant="outline" disabled={busy || item._count.books > 0}
-          title={item._count.books > 0 ? 'Reassign books first' : 'Delete category'}
-          onClick={() => confirmDelete(item)}>
-          Delete
-        </Button>
+        <Button className="min-h-11" variant="outline" disabled={busy} onClick={() => start(item)}>Edit</Button>
+        <ConfirmDialog
+          title={`Delete "${item.nameEn}"?`}
+          description="This permanently removes the category. Move any assigned books before deleting it."
+          confirmLabel="Delete category"
+          destructive
+          onConfirm={() => mutate('/api/categories/' + item.id, 'DELETE')}
+          trigger={(
+            <Button className="min-h-11" variant="outline" disabled={busy || item._count.books > 0}
+              title={item._count.books > 0 ? 'Reassign books first' : 'Delete category'}>
+              Delete
+            </Button>
+          )}
+        />
       </div>}
     </div>)}</div>
     <p className="text-sm text-muted-foreground">Built-in categories are permanent. Reassign all books before deleting a custom category.</p>

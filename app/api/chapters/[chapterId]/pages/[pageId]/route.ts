@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
 import { markChapterContentChanged } from '@/lib/chapter-content-revision';
-import { uploadImage, deleteFile } from '@/lib/file-upload';
+import { uploadImage } from '@/lib/file-upload';
+import { deleteUploadedAsset, mediaAssetCreateData } from '@/lib/media-assets';
 import { MAX_TEXT_PAGE_CHARS } from '@/lib/config/upload-limits';
 import { RichTextError, readPageBody, saveRichPage } from '@/lib/rich-text/save-page';
 
@@ -24,7 +25,7 @@ export async function PATCH(
       include: { book: true },
     });
 
-    if (!chapter || chapter.deletedAt) {
+    if (!chapter || chapter.deletedAt || chapter.book.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
 
@@ -55,8 +56,8 @@ export async function PATCH(
         }
 
         // Get the page belonging to this chapter.
-        const existingPage = await prisma.chapterPage.findUnique({
-          where: { id: pageId, chapterId },
+        const existingPage = await prisma.chapterPage.findFirst({
+          where: { id: pageId, chapterId, deletedAt: null },
         });
 
         if (!existingPage) {
@@ -83,17 +84,36 @@ export async function PATCH(
           );
         }
 
-        // Delete old image
-        await deleteFile(existingPage.imagePath);
-
         // Update page
-        const updatedPage = await prisma.chapterPage.update({
-          where: { id: pageId },
-          data: {
-            imagePath: uploadResult.filePath!,
-            version: existingPage.version + 1,
-          },
-        });
+        let updatedPage;
+        try {
+          updatedPage = await prisma.$transaction(async (tx) => {
+            const asset = await tx.mediaAsset.create({
+              data: mediaAssetCreateData({
+                ownerId: chapter.book.authorId,
+                filePath: uploadResult.filePath!,
+                type: 'IMAGE',
+                fileName: uploadResult.fileName ?? file.name,
+                mimeType: uploadResult.mimeType ?? file.type,
+                fileSizeBytes: uploadResult.fileSizeBytes ?? file.size,
+              }),
+              select: { id: true },
+            });
+            return tx.chapterPage.update({
+              where: { id: pageId, deletedAt: null },
+              data: {
+                imagePath: uploadResult.filePath!,
+                mediaAssetId: asset.id,
+                version: existingPage.version + 1,
+              },
+            });
+          });
+        } catch (error) {
+          await deleteUploadedAsset(uploadResult.filePath!);
+          throw error;
+        }
+
+        await deleteUploadedAsset(existingPage.imagePath);
 
         await markChapterContentChanged(chapterId, chapter.bookId);
 
@@ -131,8 +151,8 @@ export async function PATCH(
         );
       }
 
-      const existingText = await prisma.chapterText.findUnique({
-        where: { id: pageId, chapterId },
+      const existingText = await prisma.chapterText.findFirst({
+        where: { id: pageId, chapterId, deletedAt: null },
       });
 
       if (!existingText) {
@@ -144,7 +164,7 @@ export async function PATCH(
 
       // Update text content
       const changed = await prisma.chapterText.updateMany({
-        where: { id: pageId, chapterId, version: existingText.version },
+        where: { id: pageId, chapterId, version: existingText.version, deletedAt: null },
         data: {
           content: content.trim(),
           version: existingText.version + 1,
@@ -188,7 +208,7 @@ export async function DELETE(
       include: { book: true },
     });
 
-    if (!chapter || chapter.deletedAt) {
+    if (!chapter || chapter.deletedAt || chapter.book.deletedAt) {
       return NextResponse.json({ error: 'Chapter not found' }, { status: 404 });
     }
 
@@ -203,40 +223,38 @@ export async function DELETE(
 
     if (bookType === 'IMAGE') {
       // Delete image page
-      const page = await prisma.chapterPage.findUnique({
-        where: { id: pageId, chapterId },
+      const page = await prisma.chapterPage.findFirst({
+        where: { id: pageId, chapterId, deletedAt: null },
       });
 
       if (!page) {
         return NextResponse.json({ error: 'Page not found' }, { status: 404 });
       }
 
-      // Delete image file
-      await deleteFile(page.imagePath);
-
-      // Delete page from database
-      await prisma.chapterPage.delete({
+      // Keep the row and image so the page can be restored from the archive.
+      await prisma.chapterPage.update({
         where: { id: pageId },
+        data: { deletedAt: new Date(), version: { increment: 1 } },
       });
     } else {
       // Delete text page
-      const textPage = await prisma.chapterText.findUnique({
-        where: { id: pageId, chapterId },
+      const textPage = await prisma.chapterText.findFirst({
+        where: { id: pageId, chapterId, deletedAt: null },
       });
 
       if (!textPage) {
         return NextResponse.json({ error: 'Page not found' }, { status: 404 });
       }
 
-      // Delete page from database
-      await prisma.chapterText.delete({
+      await prisma.chapterText.update({
         where: { id: pageId },
+        data: { deletedAt: new Date(), version: { increment: 1 } },
       });
     }
 
     await markChapterContentChanged(chapterId, chapter.bookId);
 
-    return NextResponse.json({ message: 'Page deleted successfully' });
+    return NextResponse.json({ message: 'Page moved to Archive' });
   } catch (error) {
     console.error('Error deleting page:', error);
     return NextResponse.json(

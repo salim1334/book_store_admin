@@ -85,6 +85,16 @@ DATABASE_URL="mysql://username:password@localhost:3306/book_store_admin"
 # NextAuth
 NEXTAUTH_URL="http://localhost:3000"
 NEXTAUTH_SECRET="your-secret-key-here-change-in-production"
+MOBILE_API_KEY="change-me-in-production"
+
+# Media storage
+AWS_REGION="us-east-1"
+AWS_S3_BUCKET="book-reader-media"
+ASSET_BASE_URL="https://d318c3hdu06cpq.cloudfront.net"
+# Prefer the hosting platform's IAM role. If unavailable, configure both of
+# these as deployment secrets (never commit them):
+# AWS_ACCESS_KEY_ID="..."
+# AWS_SECRET_ACCESS_KEY="..."
 
 # Google OAuth (Optional)
 GOOGLE_CLIENT_ID="your-google-client-id"
@@ -97,9 +107,6 @@ SMTP_USER="your-email@gmail.com"
 SMTP_PASSWORD="your-app-password"
 SMTP_FROM="noreply@yourdomain.com"
 
-# File Upload
-UPLOAD_DIR="./public/uploads"
-MAX_FILE_SIZE=52428800  # 50MB in bytes
 ```
 
 4. **Set up the database**
@@ -139,6 +146,10 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+## UI/UX Improvement Roadmap
+
+The staged admin-panel design and implementation checklist lives in [docs/UI_UX_IMPLEMENTATION_PLAN.md](docs/UI_UX_IMPLEMENTATION_PLAN.md). Update its progress log as each phase is completed.
 
 ### Production Build
 

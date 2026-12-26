@@ -34,8 +34,8 @@ export async function GET(
           include: {
             _count: {
               select: {
-                pages: true,
-                texts: true,
+                pages: { where: { deletedAt: null } },
+                texts: { where: { deletedAt: null } },
                 audios: true,
               },
             },
@@ -44,7 +44,7 @@ export async function GET(
       },
     });
 
-    if (!book) {
+    if (!book || book.deletedAt) {
       return NextResponse.json({ error: 'Book not found' }, { status: 404 });
     }
 
@@ -79,7 +79,7 @@ export async function PATCH(
       where: { id: bookId },
     });
 
-    if (!book) {
+    if (!book || book.deletedAt) {
       return NextResponse.json({ error: 'Book not found' }, { status: 404 });
     }
 
@@ -121,8 +121,8 @@ export async function PATCH(
             where: { deletedAt: null },
             orderBy: { orderIndex: 'asc' },
             include: {
-              pages: { orderBy: { orderIndex: 'asc' } },
-              texts: { orderBy: { orderIndex: 'asc' } },
+              pages: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
+              texts: { where: { deletedAt: null }, orderBy: { orderIndex: 'asc' } },
               audios: true,
             },
           },
@@ -181,8 +181,8 @@ export async function PATCH(
           include: {
             _count: {
               select: {
-                pages: true,
-                texts: true,
+                pages: { where: { deletedAt: null } },
+                texts: { where: { deletedAt: null } },
                 audios: true,
               },
             },
@@ -221,7 +221,7 @@ export async function DELETE(
       where: { id: bookId },
     });
 
-    if (!book) {
+    if (!book || book.deletedAt) {
       return NextResponse.json({ error: 'Book not found' }, { status: 404 });
     }
 
@@ -241,7 +241,7 @@ export async function DELETE(
       },
     });
 
-    return NextResponse.json({ message: 'Book deleted successfully' });
+    return NextResponse.json({ message: 'Book moved to Archive' });
   } catch (error) {
     console.error('Error deleting book:', error);
     return NextResponse.json(
